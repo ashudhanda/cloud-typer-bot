@@ -53,6 +53,18 @@ process.on('unhandledRejection', (reason) => {
   console.error('unhandled rejection:', reason);
 });
 
+// unhandledRejection above only covers rejected promises — a synchronous
+// throw outside every try/catch (e.g. inside a timer callback) is an
+// uncaught exception instead, and Node's default is to crash with a bare
+// stack trace. Log it plainly and exit non-zero, like the bind-error
+// handler above: Render restarts the service, and the log line says what
+// died instead of a raw dump. State may be corrupt after an uncaught
+// throw, so keep running is not safe here the way it is for rejections.
+process.on('uncaughtException', (err) => {
+  console.error('uncaught exception:', err);
+  process.exit(1);
+});
+
 // starts last, after the health server binds its port — render marks the
 // service live only once something is listening, so telegram polling must
 // never block or precede the bind above.
