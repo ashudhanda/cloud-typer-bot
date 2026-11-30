@@ -91,6 +91,12 @@ function modeKeyboard() {
 // So names are listed only while they fit in a ~3000-char budget (each name
 // also capped at 150 chars), and the rest are counted, not listed.
 function queueSummary() {
+  // Empty queue — reachable when /clearqueue lands mid-wizard, between
+  // /start and the project tap: the confirm screen used to read
+  // "0 file (0 chars) — ", a dangling dash and a wrong singular. Say so
+  // plainly instead. Every other caller guards non-empty, so this only
+  // ever shows on the confirm screen.
+  if (!queue.length) return 'queue is empty';
   const total = queue.reduce((s, f) => s + f.content.length, 0);
   const BUDGET = 3000;
   const shown = [];
