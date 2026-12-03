@@ -94,7 +94,11 @@ class TyperRun {
    * only the language (from the extension) and project are real.
    */
   entityFor(f) {
-    return `C:\\Users\\WELCOME\\${this.project}\\${f.fileName}`;
+    // basename, like the outPath above: the bot sanitizes names at intake,
+    // but TyperRun is usable directly — a fileName with separators
+    // ('../../evil.js') would otherwise leak into the dashboard entity
+    // path instead of showing as a plain filename.
+    return `C:\\Users\\WELCOME\\${this.project}\\${path.basename(f.fileName)}`;
   }
 
   /**
