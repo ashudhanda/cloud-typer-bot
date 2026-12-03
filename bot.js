@@ -345,7 +345,24 @@ function startBot() {
         safeSend(chatId, 'file too big (1MB max) — code files should be tiny.');
         return;
       }
-      const link = await bot.getFileLink(msg.document.file_id);
+      // getFileLink is a plain api call with no timeout of its own — a
+      // stalled telegram api would hang this handler (and the queue) the
+      // same way the download used to before its 30s abort below, so race
+      // it against the same 30s cap. The timer is cleared on settle: the
+      // race already swallows a late settle from the losing side, but the
+      // timer itself must not linger.
+      let linkTimeout;
+      let link;
+      try {
+        link = await Promise.race([
+          bot.getFileLink(msg.document.file_id),
+          new Promise((_, reject) => {
+            linkTimeout = setTimeout(() => reject(new Error('file link timed out')), 30000);
+          }),
+        ]);
+      } finally {
+        clearTimeout(linkTimeout);
+      }
       // Telegram file links can stall — abort after 30s instead of hanging
       // the handler (and the queue) on a dead download. The outer catch
       // already reports the failure to the chat.
