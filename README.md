@@ -119,5 +119,5 @@ file naming matters: the dashboard language comes from the extension, so `style.
 - in instant mode a failed output write is logged as "instant write failed" and the run still completes — the file just isn't delivered; check the render logs, then `/start` again
 - empty or binary file uploads are rejected — send a plain text/code file (1MB max)
 - queue is full (25 files max) — /start a run to consume the queue, or /clearqueue to drop it; the queue recap also lists only the first names that fit, then counts the rest, so a long queue never overflows telegram's message limit
-- file upload fails with 'could not read that file' → the telegram download timed out after 30s (slow link, or a file near the 1MB cap) — send it again, or paste the code instead
+- file upload fails with 'could not read that file' → fetching the file from telegram failed or timed out after 30s (slow link, a file near the 1MB cap, or an expired file link) — send it again, or paste the code instead
 - local test: `npm install`, copy `.env.example` to `.env`, fill it, `npm start`
