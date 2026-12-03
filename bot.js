@@ -690,12 +690,6 @@ function startBot() {
         await bot.sendMessage(chatId, '⚡ instant run — backfilling heartbeats now, files land in a few seconds...');
       }
       await currentRun.start();
-      if (p.mode !== 'instant') {
-        await bot.sendMessage(
-          chatId,
-          `⏱ realtime run started — typing ${filesForRun.length} file${filesForRun.length > 1 ? 's' : ''} over ~${(p.durationMin / 60).toFixed(1)}h. each file arrives here as it finishes. /status anytime, /stop to end early.`
-        );
-      }
     } catch (e) {
       // the failed run never started: drop it, or /start stays wedged on "a
       // run is already active" until a /stop — and hand the files back to
@@ -704,6 +698,20 @@ function startBot() {
       currentRun = null;
       queue = filesForRun.concat(queue);
       await bot.sendMessage(chatId, `run failed to start: ${e.message || e}`);
+      return;
+    }
+    // The realtime notice goes out AFTER start() — but it must not sit
+    // inside the try above: start() already armed the timers, so a failed
+    // notice send would otherwise take the launch-failure path, null the
+    // run and restore the queue while the run keeps typing in the
+    // background — orphaned, unstoppable via /stop, and /start would launch
+    // a second run on top of it. Best-effort instead: if Telegram hiccups
+    // here the run still lives and /status still sees it.
+    if (p.mode !== 'instant') {
+      safeSend(
+        chatId,
+        `⏱ realtime run started — typing ${filesForRun.length} file${filesForRun.length > 1 ? 's' : ''} over ~${(p.durationMin / 60).toFixed(1)}h. each file arrives here as it finishes. /status anytime, /stop to end early.`
+      );
     }
   }
 
