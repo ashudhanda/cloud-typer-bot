@@ -397,8 +397,11 @@ function startBot() {
         return;
       }
       // an empty file types nothing but still burns a run slot and a
-      // "file done" delivery — reject it here instead of queueing it.
-      if (!text.length) {
+      // "file done" delivery — reject it here instead of queueing it. A
+      // whitespace-only file is the same non-code (spaces and newlines
+      // still "type", but the run burns its duration on nothing), so the
+      // trim check covers both.
+      if (!text.trim().length) {
         safeSend(chatId, 'that file is empty — send a file with some code in it.');
         return;
       }
@@ -608,8 +611,10 @@ function startBot() {
 
     // Anything shorter falls through silently: a short free-text message is
     // most likely a chat reply, not code, so it is ignored rather than
-    // queued — only 200+ char pastes become files.
-    if (msg.text.length >= 200) {
+    // queued — only 200+ char pastes become files. A 200+ char paste of
+    // only whitespace is the same non-code (see the empty-file rejection
+    // in the document handler), so it falls through silently too.
+    if (msg.text.length >= 200 && msg.text.trim().length) {
       // 200 chars is the "real code" floor from the README — anything shorter
       // is probably a chat reply, not a file worth queueing for typing.
       // Same 25-file cap as the document upload: pastes bypass that path,
