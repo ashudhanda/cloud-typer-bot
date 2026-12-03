@@ -26,7 +26,7 @@ you give it code, tell it how long, and it:
 | `WAKA_API_KEY` | your hackatime/wakatime api key |
 | `WAKA_API_URL` | `https://hackatime.hackclub.com/api/hackatime/v1` (default) — for wakatime.com use `https://wakatime.com/api/v1` |
 | `OWNER_ID` | your telegram id — see step 7 |
-| `DEFAULT_PROJECT` | fallback project name — used only if the bot restarts mid-wizard and loses your pick; the wizard otherwise always asks |
+| `DEFAULT_PROJECT` | fallback project name if a run ever launches with no project picked — the wizard always asks, so in practice this only fires as a defensive fallback (`myproject` if this is unset too) |
 | `WAKA_USER` | hackatime username/id — only needed if `current` 404s on your server |
 | `PORT` | health server port — render sets this automatically, leave unset locally |
 
