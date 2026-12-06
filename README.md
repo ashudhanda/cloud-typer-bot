@@ -93,6 +93,7 @@ file naming matters: the dashboard language comes from the extension, so `style.
 - `bot.js` — the whole telegram surface: commands, the `/start` wizard, file uploads, and delivering finished files
 - `typer.js` — `TyperRun`: realtime char-by-char typing with human pacing, or instant backfill; owns the per-run state and the `/status` snapshot
 - `waka.js` — heartbeat payloads and POSTs to the hackatime/wakatime api (single + bulk)
+- `test/app.test.js` — node:test coverage for TyperRun, the waka bulk sync and the bot wizard (stubbed Telegram + fetch, no network); run with `npm test`
 - `out/` — gitignored; created automatically at boot by `typer.js`, so no manual setup — every run's typed files land here with a timestamped name, so reruns never overwrite earlier ones
 
 ## rules
@@ -114,10 +115,11 @@ file naming matters: the dashboard language comes from the extension, so `style.
 - redeploy wipes in-memory state → the queue, the `/start` wizard step and any live run all live in memory. after a redeploy, re-send your files and `/start` again
 - stale inline buttons → buttons from a pre-redeploy wizard (duration, mode, project, ▶ start) are expired on purpose: tapping one tells you to `/start` again instead of launching a run with missing options
 - run failed to start → the files stay queued — just `/start` again (a failed launch no longer wedges the bot on "a run is already active")
+- added a file (or renamed one) after the confirm screen → the confirm screen is re-sent with the updated file list — check it, then ▶ start
 - run stops early with no error in chat → its output file couldn't be written (`out/` deleted mid-run, or the disk full). the run stops itself instead of crashing the bot — check the render logs for "typing write failed", then `/start` again
 - stopping an instant run mid-backfill halts it — heartbeats already sent stay on the dashboard, but no files are written or delivered
 - in instant mode a failed output write is logged as "instant write failed" and the run still completes — the file just isn't delivered; check the render logs, then `/start` again
 - empty or binary file uploads are rejected — send a plain text/code file (1MB max)
 - queue is full (25 files max) — /start a run to consume the queue, or /clearqueue to drop it; the queue recap also lists only the first names that fit, then counts the rest, so a long queue never overflows telegram's message limit
 - file upload fails with 'could not read that file' → fetching the file from telegram failed or timed out after 30s (slow link, a file near the 1MB cap, or an expired file link) — send it again, or paste the code instead
-- local test: `npm install`, copy `.env.example` to `.env`, fill it, `npm start`
+- local test: `npm install`, copy `.env.example` to `.env`, fill it, `npm test` (syntax-checks the four source files, then runs the unit tests in `test/`), then `npm start`
