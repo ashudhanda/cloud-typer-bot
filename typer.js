@@ -85,6 +85,8 @@ class TyperRun {
     this.index = 0; // char index inside the current file
     this.heartbeatsSent = 0;
     this.heartbeatsFailed = 0;
+    this.bulkDone = 0; // instant mode: beats attempted so far (status progress)
+    this.bulkTotal = 0; // instant mode: beats to send in total
     this.startedAt = Date.now();
     this.done = false;
     this.stopped = false;
@@ -309,7 +311,10 @@ class TyperRun {
     const last = this.files[this.files.length - 1];
     beats.push(this.heartbeatFor(last, last.content.length, true, now)); // final save
 
-    const res = await waka.sendBulk(beats);
+    const res = await waka.sendBulk(beats, (done, total) => {
+      this.bulkDone = done;
+      this.bulkTotal = total;
+    });
     this.heartbeatsSent = res.sent;
     this.heartbeatsFailed = res.failed;
     // /stop can land while the bulk sync is in flight: the beats already
@@ -389,17 +394,31 @@ class TyperRun {
    * from construction while etaMin is remaining scheduled time for realtime
    * runs (0 in instant mode, and 0 once the run is done or stopped — a
    * finished run has nothing left to wait for). filesDone counts completed
-   * files, so the currently-typing file is filesDone + 1.
+   * files, so the currently-typing file is filesDone + 1. In instant mode
+   * percent tracks the bulk sync while it runs (files are only written once
+   * the sync finishes), and a run stopped mid-sync reports 0% with filesDone
+   * 0 — the beats already sent still show in heartbeatsSent.
    *
    * @returns {object} run snapshot (percent, charsDone/charsTotal,
    *          filesDone/filesTotal, currentFile, elapsedMin, etaMin,
    *          heartbeatsSent/heartbeatsFailed, done, stopped, mode, project)
    */
   status() {
-    const completedChars =
-      this.mode === 'instant' && this.done
-        ? this.totalCharsAll
-        : this.files.slice(0, this.fileIndex).reduce((s, f) => s + f.content.length, 0) + this.index;
+    // A stopped instant run never wrote its files (startInstant returns
+    // early once stopped), so it must not report 100% — it used to, because
+    // stop() sets done and the instant branch trusted done alone. During a
+    // live instant sync the bulk progress is the honest percent: the files
+    // are only written once the sync finishes.
+    const instantFinished = this.mode === 'instant' && this.done && !this.stopped;
+    let completedChars;
+    if (instantFinished) {
+      completedChars = this.totalCharsAll;
+    } else if (this.mode === 'instant' && !this.done && this.bulkTotal) {
+      completedChars = Math.round((this.bulkDone / this.bulkTotal) * this.totalCharsAll);
+    } else {
+      completedChars =
+        this.files.slice(0, this.fileIndex).reduce((s, f) => s + f.content.length, 0) + this.index;
+    }
     const pct = this.totalCharsAll ? (completedChars / this.totalCharsAll) * 100 : 100;
     const elapsedMin = (Date.now() - this.startedAt) / 60000;
     const etaMin = this.mode === 'instant' || this.done ? 0 : Math.max(0, this.durationMin - elapsedMin);
@@ -409,7 +428,7 @@ class TyperRun {
       percent: pct.toFixed(1),
       charsDone: completedChars,
       charsTotal: this.totalCharsAll,
-      filesDone: this.mode === 'instant' && this.done ? this.files.length : this.fileIndex,
+      filesDone: instantFinished ? this.files.length : this.fileIndex,
       filesTotal: this.files.length,
       currentFile: cur ? cur.fileName : '',
       elapsedMin: elapsedMin.toFixed(1),
