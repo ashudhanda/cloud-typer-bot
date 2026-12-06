@@ -7,7 +7,7 @@
   "license": "UNLICENSED",
   "scripts": {
     "start": "node server.js",
-    "test": "node --check server.js && node --check bot.js && node --check typer.js && node --check waka.js"
+    "test": "node --check server.js && node --check bot.js && node --check typer.js && node --check waka.js && node --test"
   },
   "engines": {
     "node": ">=18"
