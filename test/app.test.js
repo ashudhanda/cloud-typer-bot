@@ -1,0 +1,242 @@
+'use strict';
+// Unit tests for TyperRun, the waka bulk sync and the bot wizard.
+// Env is set before requiring the modules because bot.js / waka.js read
+// their config at require time; node-telegram-bot-api is stubbed via
+// Module._load so no network or polling happens, and fetch is stubbed for
+// the file download and the heartbeat POSTs.
+// Run with: node --test test/  (wired into `npm test`)
+process.env.BOT_TOKEN = 'test-token';
+process.env.OWNER_ID = '';
+process.env.WAKA_API_KEY = 'test-key-for-unit-tests';
+
+const Module = require('node:module');
+const test = require('node:test');
+const assert = require('node:assert/strict');
+
+// Minimal stand-in for node-telegram-bot-api: records sends, lets the test
+// drive onText / on / callback_query handlers in the same order the real
+// library would (text handlers first, then plain message handlers).
+class FakeBot {
+  constructor() {
+    this.textHandlers = [];
+    this.handlers = {};
+    this.sent = [];
+    this.documents = [];
+  }
+  on(event, fn) {
+    (this.handlers[event] ||= []).push(fn);
+  }
+  onText(regex, fn) {
+    this.textHandlers.push({ regex, fn });
+  }
+  async sendMessage(chatId, text) {
+    this.sent.push({ chatId, text });
+    return { message_id: this.sent.length };
+  }
+  async sendDocument(chatId, file, opts, extra) {
+    this.documents.push({ chatId, file, opts, extra });
+    return {};
+  }
+  async answerCallbackQuery() {
+    return true;
+  }
+  async getFileLink() {
+    return 'https://example.invalid/file.txt';
+  }
+  async emitMessage(msg) {
+    for (const { regex, fn } of this.textHandlers) {
+      const m = regex.exec(msg.text || '');
+      if (m) await fn(msg, m);
+    }
+    for (const fn of this.handlers.message || []) await fn(msg);
+  }
+  async emit(event, data) {
+    for (const fn of this.handlers[event] || []) await fn(data);
+  }
+}
+let fake;
+const origLoad = Module._load;
+Module._load = function (request, ...rest) {
+  if (request === 'node-telegram-bot-api') {
+    return class extends FakeBot {
+      constructor() {
+        super();
+        fake = this;
+      }
+    };
+  }
+  return origLoad.call(this, request, ...rest);
+};
+let fetchCalls = 0;
+global.fetch = async () => {
+  fetchCalls += 1;
+  return {
+    ok: true,
+    status: 200,
+    headers: { get: () => null },
+    text: async () => 'x'.repeat(300),
+  };
+};
+const { TyperRun } = require('../typer');
+const { sendBulk } = require('../waka');
+const { startBot, sanitizeProjectName } = require('../bot');
+Module._load = origLoad;
+startBot();
+
+function makeRun(files, extra = {}) {
+  return new TyperRun({ files, durationMin: 60, mode: 'realtime', ...extra });
+}
+
+test('constructor normalizes the project name like the bot intake', () => {
+  assert.equal(makeRun([{ content: 'x', fileName: 'a.js' }], { project: 'WebOS!' }).project, 'webos');
+  assert.equal(makeRun([{ content: 'x', fileName: 'a.js' }], { project: '   ' }).project, 'myproject');
+  assert.equal(makeRun([{ content: 'x', fileName: 'a.js' }], { project: 'my project-2_x' }).project, 'my project-2_x');
+  assert.equal(makeRun([{ content: 'x', fileName: 'a.js' }]).project, 'myproject');
+});
+
+test('constructor basenames fileName so directories never reach status/captions', () => {
+  const r = makeRun([{ content: 'x', fileName: '../../evil.js' }]);
+  assert.equal(r.files[0].fileName, 'evil.js');
+  assert.equal(r.files[0].outPath.includes('..'), false);
+  assert.equal(r.entityFor(r.files[0]), 'C:\\Users\\WELCOME\\myproject\\evil.js');
+  assert.equal(makeRun([{ content: 'x', fileName: '' }]).files[0].fileName, 'code.txt');
+});
+
+test('lineInfo binary-searches line starts', () => {
+  const r = makeRun([{ content: 'ab\ncd\nef', fileName: 'a.js' }]);
+  const f = r.files[0];
+  assert.deepEqual(r.lineInfo(f, 0), { lineno: 1, cursorpos: 1 });
+  assert.deepEqual(r.lineInfo(f, 2), { lineno: 1, cursorpos: 3 });
+  assert.deepEqual(r.lineInfo(f, 3), { lineno: 2, cursorpos: 1 });
+  assert.deepEqual(r.lineInfo(f, 5), { lineno: 2, cursorpos: 3 });
+  assert.deepEqual(r.lineInfo(f, 8), { lineno: 3, cursorpos: 3 });
+});
+
+test('heartbeatFor clamps the cursor into the file', () => {
+  const r = makeRun([{ content: 'ab\ncd', fileName: 'a.js' }]);
+  const f = r.files[0];
+  assert.equal(r.heartbeatFor(f, -5, false).lineno, 1);
+  assert.equal(r.heartbeatFor(f, -5, false).cursorpos, 1);
+  const end = r.heartbeatFor(f, 999, true);
+  assert.equal(end.lineno, 2);
+  assert.equal(end.cursorpos, 3);
+  assert.equal(end.is_write, true);
+});
+
+test('status reports bulk progress during an instant sync', () => {
+  const r = makeRun([{ content: 'a'.repeat(100), fileName: 'a.js' }], { mode: 'instant' });
+  r.bulkDone = 30;
+  r.bulkTotal = 60;
+  const s = r.status();
+  assert.equal(s.percent, '50.0');
+  assert.equal(s.charsDone, 50);
+  assert.equal(s.filesDone, 0);
+});
+
+test('status of a stopped instant run is not 100%', () => {
+  const r = makeRun([{ content: 'abcdef', fileName: 'a.js' }], { mode: 'instant' });
+  r.done = true;
+  r.stopped = true;
+  const s = r.status();
+  assert.equal(s.percent, '0.0');
+  assert.equal(s.filesDone, 0);
+  assert.equal(s.charsDone, 0);
+});
+
+test('status of a finished instant run is 100%', () => {
+  const r = makeRun([{ content: 'abcdef', fileName: 'a.js' }], { mode: 'instant' });
+  r.done = true;
+  const s = r.status();
+  assert.equal(s.percent, '100.0');
+  assert.equal(s.filesDone, 1);
+});
+
+test('start throws on empty queue, bad duration and unknown mode', () => {
+  assert.throws(() => new TyperRun({ files: [], durationMin: 60, mode: 'realtime' }).start(), /no files queued/);
+  assert.throws(() => makeRun([{ content: 'x', fileName: 'a.js' }], { durationMin: NaN }).start(), /invalid durationMin/);
+  assert.throws(() => makeRun([{ content: 'x', fileName: 'a.js' }], { durationMin: 0 }).start(), /invalid durationMin/);
+  assert.throws(() => makeRun([{ content: 'x', fileName: 'a.js' }], { mode: 'bogus' }).start(), /invalid mode/);
+});
+
+test('sendBulk slices into 25-beat chunks and reports progress per chunk', async () => {
+  fetchCalls = 0;
+  const beats = Array.from({ length: 60 }, (_, i) => ({ time: i }));
+  const progress = [];
+  const res = await sendBulk(beats, (done, total) => progress.push([done, total]));
+  assert.deepEqual(res, { sent: 60, failed: 0 });
+  assert.equal(fetchCalls, 3);
+  assert.deepEqual(progress, [[25, 60], [50, 60], [60, 60]]);
+});
+
+test('sanitizeProjectName matches the bot intake rule', () => {
+  assert.equal(sanitizeProjectName('WebOS!'), 'webos');
+  assert.equal(sanitizeProjectName('   '), 'myproject');
+  assert.equal(sanitizeProjectName('a b-c_d'), 'a b-c_d');
+  assert.equal(sanitizeProjectName(''), 'myproject');
+  assert.equal(sanitizeProjectName(undefined), 'myproject');
+});
+
+test('wizard: confirm screen is re-sent when a file lands or is renamed mid-confirm', async () => {
+  const C = 111;
+  const last = () => fake.sent[fake.sent.length - 1].text;
+  await fake.emit('document', { chat: { id: C }, document: { file_id: 'f', file_size: 300, file_name: 'a.js' } });
+  assert.ok(last().includes('added a.js'), 'upload reply');
+  await fake.emitMessage({ chat: { id: C }, text: '/start' });
+  assert.ok(last().includes('pick total duration'), 'askDuration');
+  await fake.emit('callback_query', { id: '1', message: { chat: { id: C } }, data: 'dur:120' });
+  await fake.emit('callback_query', { id: '2', message: { chat: { id: C } }, data: 'mode:realtime' });
+  await fake.emit('callback_query', { id: '3', message: { chat: { id: C } }, data: 'spd:normal' });
+  await fake.emit('callback_query', { id: '4', message: { chat: { id: C } }, data: 'proj:webos' });
+  assert.ok(last().includes('ready:') && last().includes('a.js'), 'confirm shows a.js');
+  // rename mid-confirm -> confirm re-sent with the new name
+  await fake.emitMessage({ chat: { id: C }, text: '/name renamed.js' });
+  assert.ok(last().includes('ready:') && last().includes('renamed.js'), 'confirm re-sent after rename');
+  assert.ok(!last().includes('a.js'), 'old name gone from confirm');
+  // upload mid-confirm -> confirm re-sent with both files
+  await fake.emit('document', { chat: { id: C }, document: { file_id: 'f', file_size: 300, file_name: 'b.js' } });
+  assert.ok(fake.sent.some((s) => s.text.includes('confirm screen updated')), 'updated notice sent');
+  assert.ok(last().includes('ready:') && last().includes('renamed.js') && last().includes('b.js'), 'confirm re-sent after upload');
+  // paste mid-confirm -> confirm re-sent again
+  const nBefore = fake.sent.length;
+  await fake.emitMessage({ chat: { id: C }, text: 'y'.repeat(250) });
+  assert.ok(fake.sent.length > nBefore + 1 && last().includes('ready:') && last().includes('pasted-code.txt'), 'confirm re-sent after paste');
+  await fake.emit('callback_query', { id: '5', message: { chat: { id: C } }, data: 'go:cancel' });
+  assert.ok(last().includes('cancelled'), 'cancel works');
+});
+
+test('wizard: a whitespace-only crafted proj: button falls back to myproject', async () => {
+  const C = 333;
+  const last = () => fake.sent[fake.sent.length - 1].text;
+  await fake.emit('document', { chat: { id: C }, document: { file_id: 'f', file_size: 300, file_name: 'c.js' } });
+  await fake.emitMessage({ chat: { id: C }, text: '/start' });
+  await fake.emit('callback_query', { id: '1', message: { chat: { id: C } }, data: 'dur:120' });
+  await fake.emit('callback_query', { id: '2', message: { chat: { id: C } }, data: 'mode:realtime' });
+  await fake.emit('callback_query', { id: '3', message: { chat: { id: C } }, data: 'spd:fast' });
+  await fake.emit('callback_query', { id: '4', message: { chat: { id: C } }, data: 'proj:   ' });
+  assert.ok(last().includes('ready:') && last().includes('project: myproject'), 'blank project falls back: ' + last());
+  await fake.emit('callback_query', { id: '5', message: { chat: { id: C } }, data: 'go:cancel' });
+  assert.ok(last().includes('cancelled'), 'cancel works');
+});
+
+test('run: files uploaded mid-run queue for the next run and /stop ends it', async () => {
+  const C = 222;
+  const last = () => fake.sent[fake.sent.length - 1].text;
+  await fake.emitMessage({ chat: { id: C }, text: '/clearqueue' });
+  await fake.emit('document', { chat: { id: C }, document: { file_id: 'f', file_size: 300, file_name: 'c.js' } });
+  await fake.emitMessage({ chat: { id: C }, text: '/start' });
+  await fake.emit('callback_query', { id: '1', message: { chat: { id: C } }, data: 'dur:120' });
+  await fake.emit('callback_query', { id: '2', message: { chat: { id: C } }, data: 'mode:realtime' });
+  await fake.emit('callback_query', { id: '3', message: { chat: { id: C } }, data: 'spd:normal' });
+  await fake.emit('callback_query', { id: '4', message: { chat: { id: C } }, data: 'proj:webos' });
+  await fake.emit('callback_query', { id: '5', message: { chat: { id: C } }, data: 'go:start' });
+  assert.ok(last().includes('realtime run started'), 'run launched: ' + last());
+  // upload while the run is active -> lands in the fresh queue
+  await fake.emit('document', { chat: { id: C }, document: { file_id: 'f', file_size: 300, file_name: 'd.js' } });
+  assert.ok(last().includes('these will be used for the next one'), 'mid-run upload queued for next run');
+  await fake.emitMessage({ chat: { id: C }, text: '/queue' });
+  assert.ok(last().includes('d.js') && last().includes('1 file'), 'queue shows the next-run file: ' + last());
+  await fake.emitMessage({ chat: { id: C }, text: '/stop' });
+  assert.ok(last().includes('stopped at'), 'stop reply: ' + last());
+  await fake.emitMessage({ chat: { id: C }, text: '/status' });
+  assert.ok(last().includes('stopped'), 'status shows stopped: ' + last());
+});
