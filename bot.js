@@ -70,6 +70,17 @@ function isOwner(chatId) {
   return String(chatId) === OWNER_ID;
 }
 
+// One project-name rule for both entry points below (the proj: quick-pick
+// buttons and the free-text custom name): lowercased, stripped to letters /
+// digits / dash / underscore / space. The trim matters: a crafted proj:
+// button carrying only spaces ('proj:   ') used to survive as a blank
+// project name, because a whitespace-only string is truthy and skipped the
+// || 'myproject' fallback — trim first so it falls back like any other
+// empty name. Exported for the tests in test/app.test.js.
+function sanitizeProjectName(raw) {
+  return String(raw || '').trim().toLowerCase().replace(/[^a-z0-9\-_ ]/g, '') || 'myproject';
+}
+
 // the second step of the /start wizard: realtime vs instant as inline buttons
 function modeKeyboard() {
   return {
@@ -549,10 +560,10 @@ function startBot() {
           await bot.sendMessage(chatId, 'type the project name:');
         } else {
           // sanitize a hand-crafted project button exactly like a typed
-          // custom name — the two real buttons are already clean, so this
-          // only bites on crafted callbacks, which would otherwise smuggle
-          // arbitrary text into the dashboard project name.
-          p.project = data.slice(5).toLowerCase().replace(/[^a-z0-9\-_ ]/g, '') || 'myproject';
+          // custom name (same helper) — the two real buttons are already
+          // clean, so this only bites on crafted callbacks, which would
+          // otherwise smuggle arbitrary text into the dashboard project name.
+          p.project = sanitizeProjectName(data.slice(5));
           await showConfirm(chatId, p);
         }
       } else if (data === 'go:start') {
@@ -602,9 +613,9 @@ function startBot() {
     }
 
     if (p && p.step === 'customProj') {
-      // sanitize the free-text name: lowercased, stripped to letters / digits /
-      // dash / underscore / space — always safe for the dashboard and filenames.
-      p.project = msg.text.trim().toLowerCase().replace(/[^a-z0-9\-_ ]/g, '') || 'myproject';
+      // same sanitizer as the proj: buttons above — one rule, not two copies
+      // that can drift (the button copy used to skip the trim).
+      p.project = sanitizeProjectName(msg.text);
       await showConfirm(chatId, p);
       return;
     }
@@ -762,4 +773,4 @@ function startBot() {
   console.log('telegram bot polling started');
 }
 
-module.exports = { startBot };
+module.exports = { startBot, sanitizeProjectName };
