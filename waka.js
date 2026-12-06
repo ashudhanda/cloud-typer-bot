@@ -103,9 +103,13 @@ async function sendHeartbeat(hb) {
  * logs the same one-time warning as sendHeartbeat.
  *
  * @param {Array} hbs heartbeat payloads, in chronological order
+ * @param {Function} [onProgress] called after each chunk with
+ *          (beatsAttempted, beatsTotal) — attempted, not just sent, so a
+ *          caller's progress readout advances on a failed chunk too instead
+ *          of stalling at the last good one for the whole sync
  * @returns {Promise<{sent: number, failed: number}>}
  */
-async function sendBulk(hbs) {
+async function sendBulk(hbs, onProgress) {
   if (!API_KEY) {
     warnMissingKey();
     return { sent: 0, failed: hbs.length };
@@ -131,6 +135,8 @@ async function sendBulk(hbs) {
       results.failed += chunk.length;
       console.error('bulk heartbeat error:', String(err));
     }
+    // report attempted beats after every chunk, failed or not (see JSDoc)
+    if (onProgress) onProgress(Math.min(i + 25, hbs.length), hbs.length);
     // 1.2s pause between chunks — instant mode can fire dozens of posts in a
     // burst, so this keeps the bulk sync inside the api's rate limits. no
     // pause after the final chunk: the sync is over, nothing else is waiting.
