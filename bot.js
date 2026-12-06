@@ -232,6 +232,10 @@ function startBot() {
     }
     queue[queue.length - 1].fileName = name; // renames the last added file
     safeSend(chatId, `renamed to ${name}\n\nloaded: ${queueSummary()}`);
+    // a rename during confirm changes a name the confirm screen shows —
+    // same staleness as a file landing mid-confirm, so re-send it.
+    const p = getPending(chatId);
+    if (p && p.step === 'confirm') showConfirm(chatId, p);
   });
 
   // Bare /name with no argument matches neither the handler above (it needs
@@ -431,10 +435,22 @@ function startBot() {
       // name the sanitized file that was actually queued, not the raw
       // telegram name — with a hostile name ("../../evil.js") the reply
       // used to show the raw path while the queue held "evil.js".
-      safeSend(
-        chatId,
-        `added ${safeName} (${text.length} chars)\nloaded: ${queueSummary()}${busy ? '\n\n(a run is active — these will be used for the next one)' : '\n\n/start when ready, /clearqueue to reset.'}`
-      );
+      const p = getPending(chatId);
+      if (p && p.step === 'confirm') {
+        // the confirm screen already listed the old queue — a run launched
+        // from it would silently include this file, so re-send the confirm
+        // with the true file list instead of letting the stale screen stand.
+        safeSend(
+          chatId,
+          `added ${safeName} (${text.length} chars)\nloaded: ${queueSummary()}\n\nconfirm screen updated below — check the files, then ▶ start.`
+        );
+        await showConfirm(chatId, p);
+      } else {
+        safeSend(
+          chatId,
+          `added ${safeName} (${text.length} chars)\nloaded: ${queueSummary()}${busy ? '\n\n(a run is active — these will be used for the next one)' : '\n\n/start when ready, /clearqueue to reset.'}`
+        );
+      }
     } catch {
       // safeSend: this notice sits outside any try — a failed send here
       // would otherwise surface as an unhandled rejection and crash the bot.
@@ -636,10 +652,21 @@ function startBot() {
       }
       queue.push({ content: msg.text, fileName: 'pasted-code.txt' });
       const busy = currentRun && !currentRun.done;
-      safeSend(
-        chatId,
-        `got it — ${msg.text.length} chars added as pasted-code.txt (use /name style.css to rename — the extension sets the language on the dashboard).\nloaded: ${queueSummary()}${busy ? '\n\n(a run is active — these will be used for the next one)' : '\n\n/start when ready.'}`
-      );
+      const p = getPending(chatId);
+      if (p && p.step === 'confirm') {
+        // same staleness as the document upload above: the confirm screen
+        // listed the old queue, so re-send it with this paste included.
+        safeSend(
+          chatId,
+          `got it — ${msg.text.length} chars added as pasted-code.txt (use /name style.css to rename — the extension sets the language on the dashboard).\nloaded: ${queueSummary()}\n\nconfirm screen updated below — check the files, then ▶ start.`
+        );
+        await showConfirm(chatId, p);
+      } else {
+        safeSend(
+          chatId,
+          `got it — ${msg.text.length} chars added as pasted-code.txt (use /name style.css to rename — the extension sets the language on the dashboard).\nloaded: ${queueSummary()}${busy ? '\n\n(a run is active — these will be used for the next one)' : '\n\n/start when ready.'}`
+        );
+      }
     }
   });
 
