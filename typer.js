@@ -47,27 +47,35 @@ class TyperRun {
       for (let i = 0; i < content.length; i++) {
         if (content[i] === '\n') lineStarts.push(i + 1);
       }
+      // basename up front, not just in the outPath below: the bot sanitizes
+      // names at intake, but TyperRun is also usable directly — a fileName
+      // like '../../../evil.js' would otherwise stay raw on the file record
+      // and leak into /status, delivery captions and the sendDocument
+      // filename (the outPath already stripped it, the rest did not).
+      const fileName = path.basename(f.fileName || 'code.txt') || 'code.txt';
       return {
         content,
-        fileName: f.fileName || 'code.txt',
+        fileName,
         lineStarts,
         totalLines: lineStarts.length,
         outPath: path.join(
           OUT_DIR,
-          // basename: the bot sanitizes names, but TyperRun is also usable
-          // directly — a fileName like '../../../evil.js' would otherwise
-          // walk out of out/ (the timestamp prefix only absorbs the first
-          // '..'), so strip any directory part here as defense in depth.
           // The per-file index is part of the name on purpose: files in one
           // run are constructed within the same millisecond, so timestamp +
           // random suffix alone could collide (1-in-900 per pair) when two
           // files share a name — pasted code is always 'pasted-code.txt' —
           // and the second file's writes would silently overwrite the first.
-          `${Date.now()}-${fi}-${Math.floor(rand(100, 999))}-${path.basename(f.fileName || 'code.txt')}`
+          `${Date.now()}-${fi}-${Math.floor(rand(100, 999))}-${fileName}`
         ),
       };
     });
-    this.project = opts.project || process.env.DEFAULT_PROJECT || 'myproject';
+    // Same rule as the bot's intake (see bot.js sanitizeProjectName): a
+    // project name with anything but letters/digits/dash/underscore/space
+    // — or nothing but whitespace, which the || fallback below would miss
+    // because a blank string is truthy — is not a usable dashboard project.
+    // Normalized here too so a direct TyperRun user gets the same guarantee.
+    this.project = String(opts.project || process.env.DEFAULT_PROJECT || 'myproject')
+      .trim().toLowerCase().replace(/[^a-z0-9\-_ ]/g, '') || 'myproject';
     this.durationMin = opts.durationMin;
     this.mode = opts.mode; // 'realtime' | 'instant'
     // Unknown speed names fall back to normal — the wizard only offers known
