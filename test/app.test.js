@@ -294,3 +294,12 @@ test('startInstant backfills beats, writes files and fires both callbacks', asyn
     for (const f of r.files) { try { fs.unlinkSync(f.outPath); } catch {} }
   }
 });
+
+test('stop() halts a realtime run and clears its timers', () => {
+  const r = makeRun([{ content: 'abcdef', fileName: 'a.js' }], { durationMin: 60 });
+  assert.equal(r.start(), undefined);
+  r.stop();
+  assert.equal(r.done, true);
+  assert.equal(r.stopped, true);
+  assert.equal(r.status().percent, '0.0');
+});
