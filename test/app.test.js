@@ -10,6 +10,7 @@ process.env.OWNER_ID = '';
 process.env.WAKA_API_KEY = 'test-key-for-unit-tests';
 
 const Module = require('node:module');
+const fs = require('node:fs');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
@@ -263,4 +264,33 @@ test('makeHeartbeat shapes a wakatime-compatible payload', () => {
     { entity: 'C:\\Users\\WELCOME\\webos\\a.js', type: 'file', category: 'coding', time: 1700000000, project: 'webos', lineno: 3, cursorpos: 5, lines: 10, is_write: true }
   );
   assert.equal(makeHeartbeat({ entity: 'a.js', project: 'p', time: 1, lineno: 1, cursorpos: 1, lines: 1, isWrite: 0 }).is_write, false);
+});
+
+test('startInstant backfills beats, writes files and fires both callbacks', async () => {
+  const doneFiles = [];
+  let finished = null;
+  const r = new TyperRun({
+    files: [
+      { content: 'line1\nline2\n', fileName: 'a.js' },
+      { content: 'body', fileName: 'b.css' },
+    ],
+    durationMin: 15,
+    mode: 'instant',
+    onFileDone: (run, fi) => doneFiles.push(fi),
+    onFinish: (run) => { finished = run; },
+  });
+  try {
+    await r.start();
+    assert.equal(r.done, true);
+    assert.ok(r.heartbeatsSent > 0, 'beats sent: ' + r.heartbeatsSent);
+    assert.equal(r.heartbeatsFailed, 0);
+    assert.deepEqual(doneFiles, [0, 1]);
+    assert.equal(finished, r);
+    for (const f of r.files) {
+      assert.equal(fs.readFileSync(f.outPath, 'utf8'), f.content);
+    }
+    assert.equal(r.status().percent, '100.0');
+  } finally {
+    for (const f of r.files) { try { fs.unlinkSync(f.outPath); } catch {} }
+  }
 });
