@@ -78,7 +78,7 @@ global.fetch = async () => {
   };
 };
 const { TyperRun } = require('../typer');
-const { sendBulk } = require('../waka');
+const { sendHeartbeat, sendBulk } = require('../waka');
 const { startBot, sanitizeProjectName } = require('../bot');
 Module._load = origLoad;
 startBot();
@@ -239,4 +239,20 @@ test('run: files uploaded mid-run queue for the next run and /stop ends it', asy
   assert.ok(last().includes('stopped at'), 'stop reply: ' + last());
   await fake.emitMessage({ chat: { id: C }, text: '/status' });
   assert.ok(last().includes('stopped'), 'status shows stopped: ' + last());
+});
+
+test('sendHeartbeat returns ok on success, status on failure, error on throw', async () => {
+  const realFetch = global.fetch;
+  try {
+    global.fetch = async () => ({ ok: true, status: 201, text: async () => '' });
+    assert.deepEqual(await sendHeartbeat({ entity: 'a.js' }), { ok: true, status: 201 });
+    global.fetch = async () => ({ ok: false, status: 401, text: async () => 'unauthorized' });
+    assert.deepEqual(await sendHeartbeat({ entity: 'a.js' }), { ok: false, status: 401 });
+    global.fetch = async () => { throw new Error('boom'); };
+    const res = await sendHeartbeat({ entity: 'a.js' });
+    assert.equal(res.ok, false);
+    assert.match(res.error, /boom/);
+  } finally {
+    global.fetch = realFetch;
+  }
 });
