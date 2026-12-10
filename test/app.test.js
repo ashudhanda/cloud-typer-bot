@@ -78,7 +78,7 @@ global.fetch = async () => {
   };
 };
 const { TyperRun } = require('../typer');
-const { sendHeartbeat, sendBulk } = require('../waka');
+const { sendHeartbeat, sendBulk, makeHeartbeat } = require('../waka');
 const { startBot, sanitizeProjectName } = require('../bot');
 Module._load = origLoad;
 startBot();
@@ -255,4 +255,12 @@ test('sendHeartbeat returns ok on success, status on failure, error on throw', a
   } finally {
     global.fetch = realFetch;
   }
+});
+
+test('makeHeartbeat shapes a wakatime-compatible payload', () => {
+  assert.deepEqual(
+    makeHeartbeat({ entity: 'C:\\Users\\WELCOME\\webos\\a.js', project: 'webos', time: 1700000000, lineno: 3, cursorpos: 5, lines: 10, isWrite: true }),
+    { entity: 'C:\\Users\\WELCOME\\webos\\a.js', type: 'file', category: 'coding', time: 1700000000, project: 'webos', lineno: 3, cursorpos: 5, lines: 10, is_write: true }
+  );
+  assert.equal(makeHeartbeat({ entity: 'a.js', project: 'p', time: 1, lineno: 1, cursorpos: 1, lines: 1, isWrite: 0 }).is_write, false);
 });
