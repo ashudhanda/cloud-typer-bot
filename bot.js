@@ -311,7 +311,11 @@ function startBot() {
       // the first statSync, and one shared stat per file feeds both the size
       // filter and the mtime sort — the old chain stat'ed every file 3+ times.
       // Wrapped: out/ is created at boot but can be deleted at runtime, and
-      // an uncaught readdirSync throw here would kill the handler.
+      // an uncaught readdirSync throw here would kill the handler. A stat
+      // failure on ONE file (deleted between readdir and stat) used to throw
+      // out of the map and wipe the whole fallback list via the catch below
+      // — so one vanished file answered "no file yet" even with files
+      // present. Stat each entry on its own and skip the unreadable ones.
       let files = [];
       try {
         files = fs
@@ -319,9 +323,13 @@ function startBot() {
           .filter((d) => d.isFile())
           .map((d) => {
             const p = path.join(OUT_DIR, d.name);
-            return { p, st: fs.statSync(p) };
+            try {
+              return { p, st: fs.statSync(p) };
+            } catch {
+              return null;
+            }
           })
-          .filter((e) => e.st.size > 0)
+          .filter((e) => e && e.st.size > 0)
           .sort((a, b) => b.st.mtimeMs - a.st.mtimeMs)
           .map((e) => e.p);
       } catch {
