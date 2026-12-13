@@ -210,6 +210,12 @@ function startBot() {
     if (!isOwner(chatId)) return;
     queue = [];
     safeSend(chatId, 'queue cleared. send fresh files when ready.');
+    // clearing during confirm leaves a confirm screen listing files that
+    // are no longer queued — same staleness as a rename/upload landing
+    // mid-confirm, so re-send it (it now reads "queue is empty", and a
+    // fresh upload re-sends it again with the true file list).
+    const p = getPending(chatId);
+    if (p && p.step === 'confirm') showConfirm(chatId, p);
   });
 
   bot.onText(/^\/name\s+(.+)/, (msg, match) => {

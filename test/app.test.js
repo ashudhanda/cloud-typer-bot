@@ -371,3 +371,20 @@ test('upload: concurrent uploads cannot push the queue past the 25-file cap', as
   assert.ok(fake.sent.some((s) => s.text.includes('queue is full')), 'overflow upload told why');
   await fake.emitMessage({ chat: { id: C }, text: '/clearqueue' });
 });
+
+test('wizard: /clearqueue mid-confirm re-sends the confirm screen', async () => {
+  const C = 666;
+  const last = () => fake.sent[fake.sent.length - 1].text;
+  await fake.emitMessage({ chat: { id: C }, text: '/clearqueue' });
+  await fake.emit('document', { chat: { id: C }, document: { file_id: 'f', file_size: 300, file_name: 'a.js' } });
+  await fake.emitMessage({ chat: { id: C }, text: '/start' });
+  await fake.emit('callback_query', { id: '1', message: { chat: { id: C } }, data: 'dur:120' });
+  await fake.emit('callback_query', { id: '2', message: { chat: { id: C } }, data: 'mode:realtime' });
+  await fake.emit('callback_query', { id: '3', message: { chat: { id: C } }, data: 'spd:normal' });
+  await fake.emit('callback_query', { id: '4', message: { chat: { id: C } }, data: 'proj:webos' });
+  assert.ok(last().includes('ready:') && last().includes('a.js'), 'confirm shows a.js');
+  await fake.emitMessage({ chat: { id: C }, text: '/clearqueue' });
+  assert.ok(last().includes('ready:') && last().includes('queue is empty'), 'confirm re-sent empty: ' + last().split('\n')[1]);
+  await fake.emit('callback_query', { id: '5', message: { chat: { id: C } }, data: 'go:cancel' });
+  assert.ok(last().includes('cancelled'), 'cancel works');
+});
