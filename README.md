@@ -70,7 +70,7 @@ finished files arrive on telegram automatically as each completes. launching a r
 | `/id` | your chat id (for `OWNER_ID`) |
 | `/help` | list of commands |
 
-file naming matters: the dashboard language comes from the extension, so `style.css` shows up as CSS, `app.js` as JavaScript. rename a pasted source with `/name style.css`.
+file naming matters: the dashboard language comes from the extension, so `style.css` shows up as CSS, `app.js` as JavaScript. rename a pasted source with `/name style.css`. uploaded filenames are made safe automatically — dots-only names (`..`) become `uploaded-code.txt`, and names over 100 chars are shortened (extension kept) so the saved file always fits filesystem limits.
 
 ## the two modes
 
@@ -115,7 +115,8 @@ file naming matters: the dashboard language comes from the extension, so `style.
 - redeploy wipes in-memory state → the queue, the `/start` wizard step and any live run all live in memory. after a redeploy, re-send your files and `/start` again
 - stale inline buttons → buttons from a pre-redeploy wizard (duration, mode, project, ▶ start) are expired on purpose: tapping one tells you to `/start` again instead of launching a run with missing options
 - run failed to start → the files stay queued — just `/start` again (a failed launch no longer wedges the bot on "a run is already active")
-- added a file (or renamed one) after the confirm screen → the confirm screen is re-sent with the updated file list — check it, then ▶ start
+- added a file (or renamed one, or cleared the queue) after the confirm screen → the confirm screen is re-sent with the updated file list — check it, then ▶ start
+- env vars pasted with stray spaces/newlines are trimmed automatically — a padded `BOT_TOKEN` / `WAKA_API_KEY` / `WAKA_API_URL` / `WAKA_USER` no longer breaks auth or heartbeats
 - run stops early with no error in chat → its output file couldn't be written (`out/` deleted mid-run, or the disk full). the run stops itself instead of crashing the bot — check the render logs for "typing write failed", then `/start` again
 - stopping an instant run mid-backfill halts it — heartbeats already sent stay on the dashboard, but no files are written or delivered
 - in instant mode a failed output write is logged as "instant write failed" and the run still completes — the file just isn't delivered; check the render logs, then `/start` again
