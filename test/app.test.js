@@ -101,6 +101,14 @@ test('constructor basenames fileName so directories never reach status/captions'
   assert.equal(r.files[0].outPath.includes('..'), false);
   assert.equal(r.entityFor(r.files[0]), 'C:\\Users\\WELCOME\\myproject\\evil.js');
   assert.equal(makeRun([{ content: 'x', fileName: '' }]).files[0].fileName, 'code.txt');
+  // dots-only names survive basename but are not usable filenames
+  assert.equal(makeRun([{ content: 'x', fileName: '..' }]).files[0].fileName, 'code.txt');
+  assert.equal(makeRun([{ content: 'x', fileName: '   ' }]).files[0].fileName, 'code.txt');
+  // over-long names are capped (extension kept) so the timestamped outPath
+  // stays under the 255-byte filesystem limit instead of dying ENAMETOOLONG
+  const long = makeRun([{ content: 'x', fileName: 'a'.repeat(296) + '.js' }]).files[0];
+  assert.equal(long.fileName.length, 100);
+  assert.ok(long.fileName.endsWith('.js'));
 });
 
 test('unknown speed names fall back to normal, prototype keys included', () => {
@@ -320,4 +328,17 @@ test('stop() halts a realtime run and clears its timers', () => {
   assert.equal(r.done, true);
   assert.equal(r.stopped, true);
   assert.equal(r.status().percent, '0.0');
+});
+
+test('upload: dots-only and over-long filenames are made safe at intake', async () => {
+  const C = 444;
+  const last = () => fake.sent[fake.sent.length - 1].text;
+  await fake.emitMessage({ chat: { id: C }, text: '/clearqueue' });
+  await fake.emit('document', { chat: { id: C }, document: { file_id: 'f', file_size: 300, file_name: '..' } });
+  assert.ok(last().startsWith('added uploaded-code.txt'), 'dots-only renamed: ' + last().split('\n')[0]);
+  await fake.emitMessage({ chat: { id: C }, text: '/clearqueue' });
+  await fake.emit('document', { chat: { id: C }, document: { file_id: 'f', file_size: 300, file_name: 'b'.repeat(296) + '.js' } });
+  const added = last().split('\n')[0];
+  assert.ok(added.startsWith('added ' + 'b'.repeat(97) + '.js'), 'long name capped, extension kept: ' + added.slice(0, 40));
+  await fake.emitMessage({ chat: { id: C }, text: '/clearqueue' });
 });

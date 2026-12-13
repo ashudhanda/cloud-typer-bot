@@ -437,7 +437,18 @@ function startBot() {
       // sanitize the telegram-provided filename — it could contain slashes or
       // "..", which would walk out of out/ when typer.js builds the outPath.
       // basename keeps normal names ("style.css") exactly as-is.
-      const safeName = path.basename(msg.document.file_name || 'uploaded-code.txt') || 'uploaded-code.txt';
+      let safeName = path.basename(msg.document.file_name || 'uploaded-code.txt').trim() || 'uploaded-code.txt';
+      // Same dots-only / over-long guard as typer.js's constructor (which
+      // re-checks for direct users): '..' is not a usable filename, and a
+      // ~300-char name makes the timestamped outPath exceed the 255-byte
+      // filesystem limit, so the run's first write dies ENAMETOOLONG.
+      // Cap at 100 chars, keeping a short extension (dashboard language).
+      if (/^\.+$/.test(safeName)) safeName = 'uploaded-code.txt';
+      if (safeName.length > 100) {
+        const ext = path.extname(safeName);
+        const keep = ext.length <= 10 ? ext : '';
+        safeName = safeName.slice(0, 100 - keep.length) + keep;
+      }
       queue.push({ content: text, fileName: safeName });
       const busy = currentRun && !currentRun.done;
       // name the sanitized file that was actually queued, not the raw

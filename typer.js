@@ -54,7 +54,22 @@ class TyperRun {
       // like '../../../evil.js' would otherwise stay raw on the file record
       // and leak into /status, delivery captions and the sendDocument
       // filename (the outPath already stripped it, the rest did not).
-      const fileName = path.basename(f.fileName || 'code.txt') || 'code.txt';
+      let fileName = path.basename(f.fileName || 'code.txt').trim() || 'code.txt';
+      // Dots-only names ('..', '...') survive basename but are not usable
+      // filenames — they leak into /status, delivery captions and the
+      // dashboard entity, and Telegram rejects them as attachment names
+      // (the bot's /name handler already rejects them for the same reason).
+      if (/^\.+$/.test(fileName)) fileName = 'code.txt';
+      // Cap the length: the outPath prefixes a timestamp + index + random
+      // suffix, so a ~300-char upload name pushed the basename past the
+      // 255-byte filesystem limit and the first write died ENAMETOOLONG,
+      // stopping the run. 100 chars leaves ample room; a short extension
+      // is kept because it sets the dashboard language.
+      if (fileName.length > 100) {
+        const ext = path.extname(fileName);
+        const keep = ext.length <= 10 ? ext : '';
+        fileName = fileName.slice(0, 100 - keep.length) + keep;
+      }
       return {
         content,
         fileName,
