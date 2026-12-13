@@ -124,6 +124,13 @@ test('lineInfo binary-searches line starts', () => {
   assert.deepEqual(r.lineInfo(f, 8), { lineno: 3, cursorpos: 3 });
 });
 
+test('constructor normalizes lone-CR line endings like CRLF', () => {
+  const r = makeRun([{ content: 'ab\rcd\r\nef', fileName: 'a.js' }]);
+  assert.equal(r.files[0].content, 'ab\ncd\nef');
+  assert.equal(r.files[0].totalLines, 3);
+  assert.deepEqual(r.lineInfo(r.files[0], 3), { lineno: 2, cursorpos: 1 });
+});
+
 test('heartbeatFor clamps the cursor into the file', () => {
   const r = makeRun([{ content: 'ab\ncd', fileName: 'a.js' }]);
   const f = r.files[0];

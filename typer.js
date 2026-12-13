@@ -37,12 +37,14 @@ class TyperRun {
    * @param {Function} [opts.onFinish] called with (run) when the run completes
    */
   constructor(opts) {
-    // Normalize each queued file up front: \r\n -> \n so char math matches the
-    // content we type and send; precompute line-start offsets so lineInfo()
-    // can binary-search them later; give every run a unique outPath (timestamp
-    // + random suffix) so reruns never overwrite earlier files.
+    // Normalize each queued file up front: \r\n and lone \r -> \n so char math
+    // matches the content we type and send (a lone-\r file used to count as
+    // one line, so every heartbeat reported line 1 with a runaway cursor);
+    // precompute line-start offsets so lineInfo() can binary-search them
+    // later; give every run a unique outPath (timestamp + random suffix) so
+    // reruns never overwrite earlier files.
     this.files = (opts.files || []).map((f, fi) => {
-      const content = String(f.content || '').replace(/\r\n/g, '\n');
+      const content = String(f.content || '').replace(/\r\n?/g, '\n');
       const lineStarts = [0];
       for (let i = 0; i < content.length; i++) {
         if (content[i] === '\n') lineStarts.push(i + 1);
