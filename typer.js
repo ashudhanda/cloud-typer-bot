@@ -79,8 +79,13 @@ class TyperRun {
     this.durationMin = opts.durationMin;
     this.mode = opts.mode; // 'realtime' | 'instant'
     // Unknown speed names fall back to normal — the wizard only offers known
-    // ones, so this is just a safety net.
-    this.speed = SPEED_PROFILES[opts.speed] || SPEED_PROFILES.normal;
+    // ones, so this is just a safety net. hasOwn, not a bare lookup:
+    // SPEED_PROFILES['constructor'] / ['__proto__'] resolve through
+    // Object.prototype to truthy non-profiles with pace undefined, which
+    // made baseDelay NaN and setTimeout(NaN) fire every burst immediately.
+    this.speed = Object.hasOwn(SPEED_PROFILES, opts.speed)
+      ? SPEED_PROFILES[opts.speed]
+      : SPEED_PROFILES.normal;
     this.fileIndex = 0; // which file is being typed
     this.index = 0; // char index inside the current file
     this.heartbeatsSent = 0;

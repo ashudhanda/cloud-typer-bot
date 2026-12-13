@@ -103,6 +103,17 @@ test('constructor basenames fileName so directories never reach status/captions'
   assert.equal(makeRun([{ content: 'x', fileName: '' }]).files[0].fileName, 'code.txt');
 });
 
+test('unknown speed names fall back to normal, prototype keys included', () => {
+  const f = [{ content: 'x', fileName: 'a.js' }];
+  assert.equal(makeRun(f, { speed: 'slow' }).speed.pace, 1.35);
+  assert.equal(makeRun(f, { speed: 'bogus' }).speed.pace, 1.0);
+  // bare SPEED_PROFILES[name] resolves these through Object.prototype to
+  // truthy non-profiles (pace undefined -> NaN delays -> instant bursts)
+  for (const s of ['constructor', '__proto__', 'toString']) {
+    assert.equal(makeRun(f, { speed: s }).speed.pace, 1.0, s);
+  }
+});
+
 test('lineInfo binary-searches line starts', () => {
   const r = makeRun([{ content: 'ab\ncd\nef', fileName: 'a.js' }]);
   const f = r.files[0];
