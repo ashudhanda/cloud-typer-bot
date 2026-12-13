@@ -449,6 +449,15 @@ function startBot() {
         const keep = ext.length <= 10 ? ext : '';
         safeName = safeName.slice(0, 100 - keep.length) + keep;
       }
+      // Re-check the cap at push time: the fail-fast check above ran before
+      // the async download, so concurrent uploads could all pass it at 24
+      // files and then all push, growing the queue past the cap (each file
+      // holds up to 1MB of text in memory). The download was not wasted
+      // work to guard against — correctness of the cap comes first here.
+      if (queue.length >= MAX_QUEUE_FILES) {
+        safeSend(chatId, 'queue is full (25 files max) — /start a run or /clearqueue to make room.');
+        return;
+      }
       queue.push({ content: text, fileName: safeName });
       const busy = currentRun && !currentRun.done;
       // name the sanitized file that was actually queued, not the raw

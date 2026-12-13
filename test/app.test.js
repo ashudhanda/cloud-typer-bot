@@ -342,3 +342,32 @@ test('upload: dots-only and over-long filenames are made safe at intake', async 
   assert.ok(added.startsWith('added ' + 'b'.repeat(97) + '.js'), 'long name capped, extension kept: ' + added.slice(0, 40));
   await fake.emitMessage({ chat: { id: C }, text: '/clearqueue' });
 });
+
+test('upload: concurrent uploads cannot push the queue past the 25-file cap', async () => {
+  const C = 555;
+  const last = () => fake.sent[fake.sent.length - 1].text;
+  await fake.emitMessage({ chat: { id: C }, text: '/clearqueue' });
+  for (let i = 0; i < 24; i++) await fake.emitMessage({ chat: { id: C }, text: 'y'.repeat(250) });
+  // hold both downloads open so both handlers pass the pre-download cap
+  // check at 24 files, then release them together
+  let release;
+  const gate = new Promise((res) => { release = res; });
+  const realFetch = global.fetch;
+  global.fetch = async () => {
+    await gate;
+    return { ok: true, status: 200, headers: { get: () => null }, text: async () => 'x'.repeat(300) };
+  };
+  try {
+    const p1 = fake.emit('document', { chat: { id: C }, document: { file_id: 'f', file_size: 300, file_name: 'r1.js' } });
+    const p2 = fake.emit('document', { chat: { id: C }, document: { file_id: 'f', file_size: 300, file_name: 'r2.js' } });
+    await new Promise((r) => setTimeout(r, 50));
+    release();
+    await Promise.all([p1, p2]);
+  } finally {
+    global.fetch = realFetch;
+  }
+  await fake.emitMessage({ chat: { id: C }, text: '/queue' });
+  assert.ok(last().includes('25 files'), 'queue capped at 25: ' + last().split('\n')[0].slice(0, 60));
+  assert.ok(fake.sent.some((s) => s.text.includes('queue is full')), 'overflow upload told why');
+  await fake.emitMessage({ chat: { id: C }, text: '/clearqueue' });
+});
