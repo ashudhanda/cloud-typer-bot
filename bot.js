@@ -7,7 +7,11 @@ const path = require('path');
 const TelegramBot = require('node-telegram-bot-api');
 const { TyperRun, OUT_DIR } = require('./typer');
 
-const TOKEN = process.env.BOT_TOKEN;
+// Trimmed like OWNER_ID below: a token pasted into render's env form with
+// a stray space/newline failed telegram auth on every poll, and a
+// whitespace-only value counted as "set" so the missing-token guard in
+// startBot() never fired.
+const TOKEN = String(process.env.BOT_TOKEN || '').trim();
 const OWNER_ID = String(process.env.OWNER_ID || '').trim();
 
 // hard cap on uploaded source files — keeps memory bounded and matches the

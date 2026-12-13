@@ -418,3 +418,31 @@ test('stop() during an in-flight heartbeat leaves no timer behind', async () => 
     global.fetch = realFetch;
   }
 });
+
+test('waka env config is trimmed (padded paste into render still works)', () => {
+  // waka.js reads env at require time, so this needs a fresh child process
+  // with padded values; the child stubs fetch and prints the url it built
+  const { execFileSync } = require('node:child_process');
+  const path = require('node:path');
+  const script = `
+    global.fetch = async (url, opts) => {
+      console.log(url);
+      console.log(opts.headers.Authorization);
+      return { ok: true, status: 200, text: async () => '' };
+    };
+    require(${JSON.stringify(path.join(__dirname, '..', 'waka'))})
+      .sendHeartbeat({ entity: 'a.js' });
+  `;
+  const out = execFileSync(process.execPath, ['-e', script], {
+    encoding: 'utf8',
+    env: {
+      ...process.env,
+      WAKA_API_URL: '  https://example.com/api/  ',
+      WAKA_API_KEY: '  test-key  ',
+      WAKA_USER: '  some user  ',
+    },
+  });
+  const [url, auth] = out.trim().split('\n');
+  assert.equal(url, 'https://example.com/api/users/some%20user/heartbeats?api_key=test-key');
+  assert.equal(auth, 'Basic ' + Buffer.from('test-key').toString('base64'));
+});

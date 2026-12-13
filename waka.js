@@ -1,14 +1,17 @@
 // Env config, read once at require time: changing an env var on a running
 // instance has no effect until the process restarts (redeploy on render).
-// The base url is normalized (trailing slashes stripped) so the url joins
-// below never produce "//users".
-const API_URL = (process.env.WAKA_API_URL || 'https://hackatime.hackclub.com/api/hackatime/v1').replace(/\/+$/, '');
-const API_KEY = process.env.WAKA_API_KEY || '';
+// Values are trimmed first: pasting into render's env form easily adds a
+// stray space/newline, and a padded url/key/user silently broke every
+// heartbeat (leading space in the fetch url, %20 around the user segment,
+// a key the api never matches). The base url is then normalized (trailing
+// slashes stripped) so the url joins below never produce "//users".
+const API_URL = (process.env.WAKA_API_URL || 'https://hackatime.hackclub.com/api/hackatime/v1').trim().replace(/\/+$/, '');
+const API_KEY = (process.env.WAKA_API_KEY || '').trim();
 // user segment in the heartbeat url — 'current' works on wakatime; hackatime
 // may 404 on it, in which case set WAKA_USER to your hackatime username/id.
 // Encoded at the source: a username/id with a space or slash would otherwise
 // break the url join below (fetch throws, every beat fails).
-const USER_SEGMENT = encodeURIComponent(process.env.WAKA_USER || 'current');
+const USER_SEGMENT = encodeURIComponent((process.env.WAKA_USER || '').trim() || 'current');
 
 // Heartbeat POSTs get a 15s timeout: a stalled api connection used to hang
 // the fetch promise forever, and the realtime loop awaits each beat before
