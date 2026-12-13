@@ -281,6 +281,11 @@ class TyperRun {
     const hbLoop = async () => {
       if (this.stopped || this.done) return;
       await this.fireHeartbeat(this.heartbeatsSent % 15 === 14); // every 15th beat = a "save"
+      // stop()/finish() may have landed while the beat was in flight —
+      // they already cleared both timers, so scheduling here would
+      // resurrect a ~2min timer on a dead run (it would fire once, see
+      // stopped, and return, but stop() promises no timers survive it).
+      if (this.stopped || this.done) return;
       this.hbTimer = setTimeout(hbLoop, rand(105000, 135000));
     };
     // the first beat fires after just 8s (not ~2 min) so the dashboard shows

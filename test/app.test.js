@@ -388,3 +388,33 @@ test('wizard: /clearqueue mid-confirm re-sends the confirm screen', async () => 
   await fake.emit('callback_query', { id: '5', message: { chat: { id: C } }, data: 'go:cancel' });
   assert.ok(last().includes('cancelled'), 'cancel works');
 });
+
+test('stop() during an in-flight heartbeat leaves no timer behind', async () => {
+  // capture timers instead of arming them: startRealtime schedules the
+  // typing step (500ms) and the first heartbeat (8s)
+  const timers = [];
+  const realSetTimeout = global.setTimeout;
+  global.setTimeout = (fn, delay) => { timers.push({ fn, delay }); return timers.length; };
+  let releaseHb;
+  const realFetch = global.fetch;
+  global.fetch = async () => {
+    await new Promise((res) => { releaseHb = res; });
+    return { ok: true, status: 200, text: async () => '' };
+  };
+  try {
+    const r = makeRun([{ content: 'abcdef', fileName: 'a.js' }]);
+    r.start();
+    const hb = timers.find((t) => t.delay === 8000);
+    assert.ok(hb, 'first heartbeat timer scheduled');
+    const hbPromise = hb.fn();
+    await new Promise((res) => realSetTimeout(res, 20)); // beat now in flight
+    r.stop();
+    const atStop = timers.length;
+    releaseHb();
+    await hbPromise;
+    assert.equal(timers.length, atStop, 'no heartbeat timer rescheduled after stop');
+  } finally {
+    global.setTimeout = realSetTimeout;
+    global.fetch = realFetch;
+  }
+});
