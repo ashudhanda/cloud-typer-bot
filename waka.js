@@ -67,6 +67,10 @@ function headers() {
  * @returns {Promise<{ok: boolean, status?: number, error?: string}>}
  */
 async function sendHeartbeat(hb) {
+  // A non-object payload (null, a stray string) would otherwise POST the
+  // literal body "null" and count whatever the api answered — fail it
+  // locally with a reason instead, like the missing-key return below.
+  if (!hb || typeof hb !== 'object') return { ok: false, error: 'invalid heartbeat payload' };
   if (!API_KEY) {
     warnMissingKey();
     return { ok: false, error: 'missing WAKA_API_KEY' };
