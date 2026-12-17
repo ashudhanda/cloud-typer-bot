@@ -280,7 +280,11 @@ class TyperRun {
     // throttled like the real plugin: ~1 heartbeat per 2 min while active, plus saves
     const hbLoop = async () => {
       if (this.stopped || this.done) return;
-      await this.fireHeartbeat(this.heartbeatsSent % 15 === 14); // every 15th beat = a "save"
+      // Count attempted beats (sent + failed), not sent alone: with the api
+      // down, heartbeatsSent never moves, so no beat was ever marked a save
+      // for the whole outage — the instant path counts by index (attempts)
+      // and keeps the same 1-in-15 ratio either way.
+      await this.fireHeartbeat((this.heartbeatsSent + this.heartbeatsFailed) % 15 === 14); // every 15th beat = a "save"
       // stop()/finish() may have landed while the beat was in flight —
       // they already cleared both timers, so scheduling here would
       // resurrect a ~2min timer on a dead run (it would fire once, see
