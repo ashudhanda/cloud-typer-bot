@@ -419,6 +419,103 @@ test('stop() during an in-flight heartbeat leaves no timer behind', async () => 
   }
 });
 
+test('paste: code starting with a // comment queues instead of reading as a command', async () => {
+  const C = 777;
+  const last = () => fake.sent[fake.sent.length - 1].text;
+  await fake.emitMessage({ chat: { id: C }, text: '/clearqueue' });
+  await fake.emitMessage({ chat: { id: C }, text: '// my code\n' + 'x'.repeat(250) });
+  assert.ok(last().includes('got it'), 'comment-led paste queued: ' + last().split('\n')[0]);
+  // a real command still routes to its handler, not the paste path
+  await fake.emitMessage({ chat: { id: C }, text: '/queue' });
+  assert.ok(last().includes('pasted-code.txt'), 'queue shows the paste: ' + last().split('\n')[0]);
+  await fake.emitMessage({ chat: { id: C }, text: '/clearqueue' });
+});
+
+test('realtime: the 15th attempted beat is a save even while beats are failing', async () => {
+  const timers = [];
+  const realSetTimeout = global.setTimeout;
+  global.setTimeout = (fn, delay) => { timers.push({ fn, delay }); return timers.length; };
+  const bodies = [];
+  const realFetch = global.fetch;
+  global.fetch = async (url, opts) => { bodies.push(JSON.parse(opts.body)); return { ok: false, status: 500, text: async () => 'err' }; };
+  try {
+    const r = makeRun([{ content: 'abcdef', fileName: 'a.js' }]);
+    r.start();
+    for (let i = 0; i < 15; i++) {
+      const hb = timers.find((t) => t.delay === 8000) || timers[timers.length - 1];
+      timers.length = 0;
+      await hb.fn();
+    }
+    r.stop();
+    assert.equal(bodies.length, 15);
+    assert.equal(bodies[0].is_write, false);
+    assert.equal(bodies[14].is_write, true, 'save marking counts attempts, not only sent beats');
+  } finally {
+    global.setTimeout = realSetTimeout;
+    global.fetch = realFetch;
+  }
+});
+
+test('sendBulk: non-array input returns a zero tally instead of throwing', async () => {
+  assert.deepEqual(await sendBulk(undefined), { sent: 0, failed: 0 });
+  assert.deepEqual(await sendBulk(null), { sent: 0, failed: 0 });
+  assert.deepEqual(await sendBulk('nope'), { sent: 0, failed: 0 });
+});
+
+test('sendHeartbeat: a non-object payload fails locally without a POST', async () => {
+  let calls = 0;
+  const realFetch = global.fetch;
+  global.fetch = async () => { calls++; return { ok: true, status: 200, text: async () => '' }; };
+  try {
+    const res = await sendHeartbeat(null);
+    assert.equal(res.ok, false);
+    assert.match(res.error, /invalid/);
+    assert.equal((await sendHeartbeat('a.js')).ok, false);
+    assert.equal(calls, 0, 'no heartbeat POST fired');
+  } finally {
+    global.fetch = realFetch;
+  }
+});
+
+test('photo: a photo upload gets a send-as-file hint instead of silence', async () => {
+  const C = 888;
+  const before = fake.sent.length;
+  await fake.emit('photo', { chat: { id: C }, photo: [{ file_id: 'p' }] });
+  assert.ok(fake.sent.slice(before).some((s) => /file|document/i.test(s.text)), 'hint sent');
+});
+
+test('server: unknown routes answer a JSON 404, /health stays JSON', async () => {
+  const { spawn } = require('node:child_process');
+  const path = require('node:path');
+  const port = 20000 + Math.floor(Math.random() * 20000);
+  const child = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], {
+    env: { ...process.env, PORT: String(port), BOT_TOKEN: '', WAKA_API_KEY: '' },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  // global.fetch is stubbed for the other tests — use a fresh http get
+  const httpGet = (p) => new Promise((resolve, reject) => {
+    require('node:http').get({ host: '127.0.0.1', port, path: p }, (res) => {
+      let body = '';
+      res.on('data', (d) => { body += d; });
+      res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body }));
+    }).on('error', reject);
+  });
+  try {
+    let up = false;
+    for (let i = 0; i < 50 && !up; i++) {
+      try { up = (await httpGet('/health')).status === 200; } catch {}
+      if (!up) await new Promise((r) => setTimeout(r, 100));
+    }
+    assert.ok(up, 'health server came up');
+    const res = await httpGet('/nope');
+    assert.equal(res.status, 404);
+    assert.match(res.headers['content-type'] || '', /application\/json/);
+    assert.equal(JSON.parse(res.body).ok, false);
+  } finally {
+    child.kill('SIGKILL');
+  }
+});
+
 test('waka env config is trimmed (padded paste into render still works)', () => {
   // waka.js reads env at require time, so this needs a fresh child process
   // with padded values; the child stubs fetch and prints the url it built
