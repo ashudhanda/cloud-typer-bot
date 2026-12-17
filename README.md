@@ -87,7 +87,7 @@ file naming matters: the dashboard language comes from the extension, so `style.
 
 ## file map
 
-- `server.js` — boots the express health server first (`/` + `/health`), then starts the telegram bot
+- `server.js` — boots the express health server first (`/` + `/health`, JSON 404 for anything else), then starts the telegram bot
 - `package.json` — `npm start` entry point (`server.js`) and the three dependencies (dotenv, express, node-telegram-bot-api)
 - `.env.example` — placeholder template for the env vars in the setup table above; copy it to `.env` and fill it in (`.env` itself is gitignored)
 - `bot.js` — the whole telegram surface: commands, the `/start` wizard, file uploads, and delivering finished files
@@ -121,6 +121,8 @@ file naming matters: the dashboard language comes from the extension, so `style.
 - stopping an instant run mid-backfill halts it — heartbeats already sent stay on the dashboard, but no files are written or delivered
 - in instant mode a failed output write is logged as "instant write failed" and the run still completes — the file just isn't delivered; check the render logs, then `/start` again
 - empty or binary file uploads are rejected — send a plain text/code file (1MB max)
+- sent a photo/screenshot of code → the bot can't read photos; it replies asking you to send the code as a file (attach → file/document) or paste it as text instead
+- pasted code starting with a `//` or `/*` comment queues like any other paste — only real commands (`/start`, `/queue`, …) are treated as commands
 - queue is full (25 files max) — /start a run to consume the queue, or /clearqueue to drop it; the queue recap also lists only the first names that fit, then counts the rest, so a long queue never overflows telegram's message limit
 - file upload fails with 'could not read that file' → fetching the file from telegram failed or timed out after 30s (slow link, a file near the 1MB cap, or an expired file link) — send it again, or paste the code instead
 - local test: `npm install`, copy `.env.example` to `.env`, fill it, `npm test` (syntax-checks the four source files, then runs the unit tests in `test/`), then `npm start`
