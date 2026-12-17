@@ -22,6 +22,10 @@ const PORT = Number.isInteger(PORT_RAW) && PORT_RAW >= 1 && PORT_RAW <= 65535 ? 
 // '/' only proves the service is up — uptimerobot and render's health checks live on /health.
 app.get('/', (_req, res) => res.send('cloud-typer-bot alive'));
 app.get('/health', (_req, res) => res.json({ ok: true, ts: Date.now() }));
+// Unknown routes answer JSON like /health does — express's default 404 is
+// an HTML "Cannot GET" page, which reads as a broken deploy to anything
+// probing the service (and says nothing machine-readable).
+app.use((_req, res) => res.status(404).json({ ok: false, error: 'not found' }));
 
 const server = app.listen(PORT, () => console.log(`health server on :${PORT}`));
 // Without this, a port clash (or a bad PORT value) throws uncaught and kills
