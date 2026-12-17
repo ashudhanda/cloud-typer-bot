@@ -113,6 +113,10 @@ async function sendHeartbeat(hb) {
  * @returns {Promise<{sent: number, failed: number}>}
  */
 async function sendBulk(hbs, onProgress) {
+  // Non-array input (a caller bug) used to throw on hbs.length below —
+  // the one path in this module that could reject instead of returning a
+  // tally. Treat it as an empty sync: nothing sent, nothing failed.
+  if (!Array.isArray(hbs)) return { sent: 0, failed: 0 };
   if (!API_KEY) {
     warnMissingKey();
     return { sent: 0, failed: hbs.length };
