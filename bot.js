@@ -647,7 +647,14 @@ function startBot() {
   bot.on('message', async (msg) => {
     const chatId = msg.chat.id;
     if (!isOwner(chatId)) return;
-    if (!msg.text || msg.text.startsWith('/')) return;
+    // Skip commands only, not every '/'-led text: pasted code routinely
+    // starts with a // or /* comment, and the old startsWith('/') check
+    // silently dropped those pastes (no queue reply, no error — the code
+    // just vanished). The onText handlers above are anchored to real
+    // commands, so command-like text (/ + a letter) is the only thing to
+    // skip here; a paste starting with a regex literal (/foo/.test(...))
+    // still reads as a command, the same ambiguity Telegram itself has.
+    if (!msg.text || /^\/[a-zA-Z]/.test(msg.text)) return;
     const p = getPending(chatId);
 
     if (p && p.step === 'customDur') {
