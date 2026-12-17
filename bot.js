@@ -496,6 +496,16 @@ function startBot() {
     }
   });
 
+  // Photos get a hint, not silence: a screenshot of code sent as a photo
+  // (the natural first try on mobile) used to vanish with no reply at
+  // all, which reads as "the bot is broken". Point at the two inputs
+  // that do work — a file/document upload or a 200+ char paste.
+  bot.on('photo', (msg) => {
+    const chatId = msg.chat.id;
+    if (!isOwner(chatId)) return;
+    safeSend(chatId, 'that came through as a photo, so I can\'t read the code in it — send it as a file (attach → file/document) or paste the code as text (200+ chars).');
+  });
+
   // inline button flow
   bot.on('callback_query', async (q) => {
     // Inline-message callbacks carry no q.message — without this guard the
