@@ -543,3 +543,81 @@ test('waka env config is trimmed (padded paste into render still works)', () => 
   assert.equal(url, 'https://example.com/api/users/some%20user/heartbeats?api_key=test-key');
   assert.equal(auth, 'Basic ' + Buffer.from('test-key').toString('base64'));
 });
+
+test('finish() fires onFinish once, and not at all after stop()', () => {
+  let calls = 0;
+  const r = makeRun([{ content: 'x', fileName: 'a.js' }], { onFinish: () => { calls += 1; } });
+  r.finish();
+  r.finish();
+  assert.equal(calls, 1, 'a double finish must not announce the run twice');
+  let stoppedCalls = 0;
+  const s = makeRun([{ content: 'x', fileName: 'a.js' }], { onFinish: () => { stoppedCalls += 1; } });
+  s.stop();
+  s.finish();
+  assert.equal(stoppedCalls, 0, 'a stopped run must not be announced as completed');
+});
+
+test('heartbeatFor treats a non-finite cursor and timestamp as start-of-file / now', () => {
+  const r = makeRun([{ content: 'ab\ncd', fileName: 'a.js' }]);
+  const f = r.files[0];
+  const hb = r.heartbeatFor(f, NaN, false);
+  assert.equal(hb.lineno, 1);
+  assert.equal(hb.cursorpos, 1);
+  const hb2 = r.heartbeatFor(f, 0, false, NaN);
+  assert.ok(Number.isFinite(hb2.time) && hb2.time > 0, 'NaN timeOverride falls back to now');
+});
+
+test('constructor without options defers to the no-files error in start()', () => {
+  assert.throws(() => new TyperRun().start(), /no files queued/);
+  assert.throws(() => new TyperRun(null).start(), /no files queued/);
+});
+
+test('sendBulk: a throwing progress callback cannot reject the sync', async () => {
+  const res = await sendBulk([{ time: 1 }, { time: 2 }], () => { throw new Error('cb boom'); });
+  assert.deepEqual(res, { sent: 2, failed: 0 });
+});
+
+test('makeHeartbeat sanitizes non-finite and non-positive numeric fields', () => {
+  const hb = makeHeartbeat({ entity: 'a.js', project: 'p', time: NaN, lineno: NaN, cursorpos: -3, lines: 0, isWrite: false });
+  assert.equal(hb.lineno, 1);
+  assert.equal(hb.cursorpos, 1);
+  assert.equal(hb.lines, 1);
+  assert.ok(Number.isFinite(hb.time) && hb.time > 0, 'non-finite time falls back to now');
+});
+
+test('server: SIGTERM shuts the health server down once with exit code 0', async () => {
+  const { spawn } = require('node:child_process');
+  const path = require('node:path');
+  const port = 20000 + Math.floor(Math.random() * 20000);
+  const child = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], {
+    env: { ...process.env, PORT: String(port), BOT_TOKEN: '', WAKA_API_KEY: '' },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  let out = '';
+  child.stdout.on('data', (d) => { out += d; });
+  const httpGet = (p) => new Promise((resolve, reject) => {
+    require('node:http').get({ host: '127.0.0.1', port, path: p }, (res) => {
+      res.resume();
+      res.on('end', () => resolve(res.statusCode));
+    }).on('error', reject);
+  });
+  try {
+    let up = false;
+    for (let i = 0; i < 50 && !up; i++) {
+      try { up = (await httpGet('/health')) === 200; } catch {}
+      if (!up) await new Promise((r) => setTimeout(r, 100));
+    }
+    assert.ok(up, 'health server came up');
+    const exited = new Promise((resolve) => child.on('exit', (code) => resolve(code)));
+    child.kill('SIGTERM');
+    child.kill('SIGINT'); // a second signal mid-close must not re-run the shutdown
+    const code = await Promise.race([
+      exited,
+      new Promise((_, reject) => setTimeout(() => reject(new Error('server did not exit within 5s of SIGTERM')), 5000)),
+    ]);
+    assert.equal(code, 0, 'graceful shutdown exits 0');
+    assert.equal(out.split('shutting down').length - 1, 1, 'shutdown ran exactly once: ' + out);
+  } finally {
+    child.kill('SIGKILL');
+  }
+});
