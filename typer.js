@@ -411,8 +411,13 @@ class TyperRun {
   }
 
   // Mark the run done, clear both timers (no further typing or heartbeats),
-  // then hand the completed run back to the bot via onFinish.
+  // then hand the completed run back to the bot via onFinish. Idempotent:
+  // a second call (or one landing after stop(), which also sets done) must
+  // not fire onFinish again — the bot posts a "run complete" message per
+  // call, so a double finish would announce the same run twice, and a
+  // finish after stop would announce a stopped run as completed.
   finish() {
+    if (this.done) return;
     this.done = true;
     if (this.timer) clearTimeout(this.timer);
     if (this.hbTimer) clearTimeout(this.hbTimer);
