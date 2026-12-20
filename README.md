@@ -90,10 +90,11 @@ file naming matters: the dashboard language comes from the extension, so `style.
 - `server.js` — boots the express health server first (`/` + `/health`, JSON 404 for anything else), then starts the telegram bot
 - `package.json` — `npm start` entry point (`server.js`) and the three dependencies (dotenv, express, node-telegram-bot-api)
 - `.env.example` — placeholder template for the env vars in the setup table above; copy it to `.env` and fill it in (`.env` itself is gitignored)
+- `.gitignore` — keeps `node_modules/`, `.env` (your bot token + api key) and `out/` (typed output) out of git
 - `bot.js` — the whole telegram surface: commands, the `/start` wizard, file uploads, and delivering finished files
 - `typer.js` — `TyperRun`: realtime char-by-char typing with human pacing, or instant backfill; owns the per-run state and the `/status` snapshot
 - `waka.js` — heartbeat payloads and POSTs to the hackatime/wakatime api (single + bulk)
-- `test/app.test.js` — node:test coverage for TyperRun (realtime + instant, stop), the waka single + bulk heartbeat sync and the bot wizard (stubbed Telegram + fetch, no network); run with `npm test`
+- `test/app.test.js` — node:test coverage for TyperRun (realtime + instant, stop), the waka single + bulk heartbeat sync, the bot wizard (stubbed Telegram + fetch, no network) and the health server's routes + SIGTERM shutdown; run with `npm test`
 - `out/` — gitignored; created automatically at boot by `typer.js`, so no manual setup — every run's typed files land here with a timestamped name, so reruns never overwrite earlier ones
 
 ## rules
