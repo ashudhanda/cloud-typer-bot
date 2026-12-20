@@ -41,7 +41,14 @@ server.on('error', (err) => {
 // redeploy never leaves a health check hanging. The 5s cap bounds the wait —
 // telegram polling holds the loop open, so an unref'd timer forces the exit
 // once the grace period is up.
+let shuttingDown = false;
 function shutdown(signal) {
+  // SIGTERM and SIGINT can both arrive (a deploy stop plus a Ctrl+C, or a
+  // second signal while the first close is still draining): run the
+  // close once — a repeat would log a second shutdown, call close() on
+  // an already-closing server and arm a second force-exit timer.
+  if (shuttingDown) return;
+  shuttingDown = true;
   console.log(`received ${signal} — shutting down`);
   server.close(() => process.exit(0));
   setTimeout(() => process.exit(0), 5000).unref();
