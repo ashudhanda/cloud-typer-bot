@@ -177,15 +177,22 @@ async function sendBulk(hbs, onProgress) {
  *          time, project, lineno, cursorpos, lines, is_write)
  */
 function makeHeartbeat({ entity, project, time, lineno, cursorpos, lines, isWrite }) {
+  // Numeric fields are sanitized at this boundary: heartbeatFor always
+  // passes clean values, but makeHeartbeat is exported — a direct caller
+  // handing it NaN or negative positions would otherwise ship a payload
+  // the api rejects (NaN JSON-encodes as null). Positions floor to
+  // 1-based ints (0, NaN and negatives all become 1); a non-finite time
+  // falls back to now.
+  const posInt = (v) => Math.max(1, Math.floor(v) || 1);
   return {
     entity,
     type: 'file',
     category: 'coding', // plain coding = human coding on the dashboard, never ai
-    time,
+    time: Number.isFinite(time) ? time : Date.now() / 1000,
     project,
-    lineno,
-    cursorpos,
-    lines,
+    lineno: posInt(lineno),
+    cursorpos: posInt(cursorpos),
+    lines: posInt(lines),
     is_write: !!isWrite,
   };
 }
