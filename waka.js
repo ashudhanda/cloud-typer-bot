@@ -146,8 +146,13 @@ async function sendBulk(hbs, onProgress) {
       results.failed += chunk.length;
       console.error('bulk heartbeat error:', String(err));
     }
-    // report attempted beats after every chunk, failed or not (see JSDoc)
-    if (onProgress) onProgress(Math.min(i + 25, hbs.length), hbs.length);
+    // report attempted beats after every chunk, failed or not (see JSDoc).
+    // Isolated: a throwing progress callback must not reject the sync —
+    // the beats are already sent by then, and the rejection would make
+    // startInstant report a delivered backfill as a failed run.
+    if (onProgress) {
+      try { onProgress(Math.min(i + 25, hbs.length), hbs.length); } catch {}
+    }
     // 1.2s pause between chunks — instant mode can fire dozens of posts in a
     // burst, so this keeps the bulk sync inside the api's rate limits. no
     // pause after the final chunk: the sync is over, nothing else is waiting.
