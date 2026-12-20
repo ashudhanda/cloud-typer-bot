@@ -37,6 +37,12 @@ class TyperRun {
    * @param {Function} [opts.onFinish] called with (run) when the run completes
    */
   constructor(opts) {
+    // A missing options object used to throw a bare TypeError on
+    // opts.files below; default it so start() rejects the run with its
+    // own clear 'no files queued' error instead — the same
+    // never-throw-raw posture as waka's payload guards, for direct
+    // TyperRun users.
+    opts = opts || {};
     // Normalize each queued file up front: \r\n and lone \r -> \n so char math
     // matches the content we type and send (a lone-\r file used to count as
     // one line, so every heartbeat reported line 1 with a runaway cursor);
