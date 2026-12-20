@@ -171,12 +171,17 @@ class TyperRun {
    * @returns {object} wakatime heartbeat payload for the clamped cursor position
    */
   heartbeatFor(f, idx, isWrite, timeOverride) {
-    const clamped = Math.max(0, Math.min(idx, f.content.length));
+    // A non-finite idx (NaN from a caller's arithmetic) slips through the
+    // clamp untouched — Math.min(NaN, n) is NaN — and lineInfo then
+    // reports a NaN cursor, which JSON-encodes as null in the heartbeat
+    // payload. Treat it as the file start, like a negative idx. Same for
+    // a non-finite timeOverride: fall back to now instead of stamping NaN.
+    const clamped = Math.max(0, Math.min(Number.isFinite(idx) ? idx : 0, f.content.length));
     const { lineno, cursorpos } = this.lineInfo(f, clamped);
     return waka.makeHeartbeat({
       entity: this.entityFor(f),
       project: this.project,
-      time: timeOverride !== undefined ? timeOverride : Date.now() / 1000,
+      time: Number.isFinite(timeOverride) ? timeOverride : Date.now() / 1000,
       lineno,
       cursorpos,
       lines: f.totalLines,
