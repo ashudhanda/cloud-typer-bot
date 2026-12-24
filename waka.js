@@ -184,12 +184,17 @@ function makeHeartbeat({ entity, project, time, lineno, cursorpos, lines, isWrit
   // 1-based ints (0, NaN and negatives all become 1); a non-finite time
   // falls back to now.
   const posInt = (v) => Math.max(1, Math.floor(v) || 1);
+  // Same boundary rule for the string fields: a missing/non-string entity
+  // or project shipped as undefined/null and the api rejected the whole
+  // beat. Fall back to plain usable values instead.
+  const cleanEntity = typeof entity === 'string' && entity.trim() ? entity : 'untitled.txt';
+  const cleanProject = typeof project === 'string' && project.trim() ? project : 'myproject';
   return {
-    entity,
+    entity: cleanEntity,
     type: 'file',
     category: 'coding', // plain coding = human coding on the dashboard, never ai
     time: Number.isFinite(time) ? time : Date.now() / 1000,
-    project,
+    project: cleanProject,
     lineno: posInt(lineno),
     cursorpos: posInt(cursorpos),
     lines: posInt(lines),
