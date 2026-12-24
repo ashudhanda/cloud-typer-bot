@@ -158,6 +158,11 @@ class TyperRun {
    *          1-based cursor column, the shape the wakatime heartbeat payload expects
    */
   lineInfo(f, idx) {
+    // heartbeatFor clamps before calling, but lineInfo is reachable
+    // directly: a negative or NaN idx used to yield cursorpos <= 0 (or
+    // NaN, which JSON-encodes as null in a heartbeat). Clamp to the file
+    // start here too, so the 1-based contract holds for every caller.
+    if (!Number.isFinite(idx) || idx < 0) idx = 0;
     const arr = f.lineStarts;
     let lo = 0;
     let hi = arr.length - 1;
