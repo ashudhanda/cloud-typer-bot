@@ -125,8 +125,12 @@ class TyperRun {
     this.stopped = false;
     this.timer = null;
     this.hbTimer = null;
-    this.onFileDone = opts.onFileDone || (() => {});
-    this.onFinish = opts.onFinish || (() => {});
+    // typeof, not just truthiness: a non-function value (a stray string or
+    // options object) is truthy, so it survived the || fallback and only
+    // threw later — inside a typing timer or finish(), where the throw
+    // could take the whole process down mid-run.
+    this.onFileDone = typeof opts.onFileDone === 'function' ? opts.onFileDone : () => {};
+    this.onFinish = typeof opts.onFinish === 'function' ? opts.onFinish : () => {};
     this.totalCharsAll = this.files.reduce((s, f) => s + f.content.length, 0);
   }
 
