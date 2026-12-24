@@ -9,6 +9,10 @@ require('dotenv').config();
 const express = require('express');
 
 const app = express();
+// Express advertises itself via X-Powered-By on every response; the health
+// endpoints are public (UptimeRobot/Render probe them), so don't hand out
+// framework fingerprinting for free.
+app.disable('x-powered-by');
 // Parsed strictly with Number(), not parseInt: parseInt('1e3') is 1 — a
 // privileged port, so listen() throws EACCES and the error handler below
 // kills the process — and parseInt('3000abc') silently binds 3000.
