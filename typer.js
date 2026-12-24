@@ -49,7 +49,12 @@ class TyperRun {
     // precompute line-start offsets so lineInfo() can binary-search them
     // later; give every run a unique outPath (timestamp + random suffix) so
     // reruns never overwrite earlier files.
-    this.files = (opts.files || []).map((f, fi) => {
+    // A non-array files value (a stray string/object from a direct caller)
+    // used to throw a bare TypeError on .map, and a null entry threw on
+    // f.content — treat both as "no usable file" so start() reports its
+    // own clear 'no files queued' error instead.
+    this.files = (Array.isArray(opts.files) ? opts.files : []).map((entry, fi) => {
+      const f = entry || {};
       const content = String(f.content || '').replace(/\r\n?/g, '\n');
       const lineStarts = [0];
       for (let i = 0; i < content.length; i++) {
