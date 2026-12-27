@@ -81,6 +81,17 @@ class TyperRun {
         const keep = ext.length <= 10 ? ext : '';
         fileName = fileName.slice(0, 100 - keep.length) + keep;
       }
+      // Same byte check as the bot's upload intake: the char cap counts
+      // UTF-16 units, so 100 three-byte characters still made a ~314-byte
+      // outPath basename and the first write died ENAMETOOLONG. Trim whole
+      // code points until the name fits 100 bytes (extension kept).
+      if (Buffer.byteLength(fileName) > 100) {
+        const ext = path.extname(fileName);
+        const keep = ext.length <= 10 ? ext : '';
+        let stem = keep ? fileName.slice(0, -keep.length) : fileName;
+        while (stem && Buffer.byteLength(stem + keep) > 100) stem = [...stem].slice(0, -1).join('');
+        fileName = (stem || 'code') + (keep || '.txt');
+      }
       return {
         content,
         fileName,
