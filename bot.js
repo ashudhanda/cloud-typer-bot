@@ -465,6 +465,18 @@ function startBot() {
         const keep = ext.length <= 10 ? ext : '';
         safeName = safeName.slice(0, 100 - keep.length) + keep;
       }
+      // The cap above counts UTF-16 units, not bytes: 100 three-byte
+      // characters are ~300 bytes, so the timestamped outPath still blew
+      // the 255-byte filesystem limit and the first write died
+      // ENAMETOOLONG. Trim whole code points until the name fits 100
+      // bytes too (extension kept, same as above).
+      if (Buffer.byteLength(safeName) > 100) {
+        const ext = path.extname(safeName);
+        const keep = ext.length <= 10 ? ext : '';
+        let stem = keep ? safeName.slice(0, -keep.length) : safeName;
+        while (stem && Buffer.byteLength(stem + keep) > 100) stem = [...stem].slice(0, -1).join('');
+        safeName = (stem || 'uploaded-code') + (keep || '.txt');
+      }
       // Re-check the cap at push time: the fail-fast check above ran before
       // the async download, so concurrent uploads could all pass it at 24
       // files and then all push, growing the queue past the cap (each file
