@@ -79,7 +79,10 @@ class TyperRun {
       if (fileName.length > 100) {
         const ext = path.extname(fileName);
         const keep = ext.length <= 10 ? ext : '';
-        fileName = fileName.slice(0, 100 - keep.length) + keep;
+        // Slice by code point, not UTF-16 unit: a plain slice can split a
+        // surrogate pair (emoji names) and leave a lone half that renders
+        // as � in /status, captions and the dashboard entity.
+        fileName = [...fileName].slice(0, 100 - keep.length).join('') + keep;
       }
       // Same byte check as the bot's upload intake: the char cap counts
       // UTF-16 units, so 100 three-byte characters still made a ~314-byte
