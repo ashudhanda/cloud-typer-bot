@@ -70,7 +70,7 @@ finished files arrive on telegram automatically as each completes. launching a r
 | `/id` | your chat id (for `OWNER_ID`) |
 | `/help` | list of commands |
 
-file naming matters: the dashboard language comes from the extension, so `style.css` shows up as CSS, `app.js` as JavaScript. rename a pasted source with `/name style.css`. uploaded filenames are made safe automatically — dots-only names (`..`) become `uploaded-code.txt`, and names over 100 chars are shortened (extension kept) so the saved file always fits filesystem limits.
+file naming matters: the dashboard language comes from the extension, so `style.css` shows up as CSS, `app.js` as JavaScript. rename a pasted source with `/name style.css`. uploaded filenames are made safe automatically — dots-only names (`..`) become `uploaded-code.txt`, and names over 100 chars (or 100 bytes, for multibyte names) are shortened (extension kept) so the saved file always fits filesystem limits. custom project names are capped at 50 chars the same way.
 
 ## the two modes
 
@@ -111,6 +111,7 @@ file naming matters: the dashboard language comes from the extension, so `style.
 
 - bot silent → `OWNER_ID` wrong (check `/id`), or render logs show a polling error (bad token)
 - heartbeats failing → check `WAKA_API_KEY` / `WAKA_API_URL` in render env; `/status` shows the failed count. if you see 404s on hackatime, set `WAKA_USER` to your hackatime username/id
+- a mistyped `WAKA_API_URL` (missing `https://`, wrong scheme) no longer fails every heartbeat — the bot logs it at boot and falls back to the hackatime default; check the render logs if beats land on the wrong server
 - heartbeat posts time out after 15s — a stalled api fails fast and the loop keeps going instead of freezing the run; if `/status` shows the failed count climbing, the api or key is still the problem
 - render sleeping → uptimerobot monitor on `/health`
 - redeploy wipes in-memory state → the queue, the `/start` wizard step and any live run all live in memory. after a redeploy, re-send your files and `/start` again
