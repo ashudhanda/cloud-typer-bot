@@ -82,7 +82,13 @@ function isOwner(chatId) {
 // || 'myproject' fallback — trim first so it falls back like any other
 // empty name. Exported for the tests in test/app.test.js.
 function sanitizeProjectName(raw) {
-  return String(raw || '').trim().toLowerCase().replace(/[^a-z0-9\-_ ]/g, '') || 'myproject';
+  // Collapse runs of spaces and cap the length: a free-text custom name
+  // can be a whole 4096-char telegram message, which would otherwise ride
+  // into every heartbeat's entity path and overflow the confirm screen.
+  // 50 chars is far more than any real project name needs; trim again
+  // after the cap so it never ends on a dangling space.
+  return String(raw || '').trim().toLowerCase().replace(/[^a-z0-9\-_ ]/g, '')
+    .replace(/ {2,}/g, ' ').slice(0, 50).trim() || 'myproject';
 }
 
 // the second step of the /start wizard: realtime vs instant as inline buttons
