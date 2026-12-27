@@ -116,8 +116,12 @@ class TyperRun {
     // — or nothing but whitespace, which the || fallback below would miss
     // because a blank string is truthy — is not a usable dashboard project.
     // Normalized here too so a direct TyperRun user gets the same guarantee.
+    // Same 50-char cap and space collapsing as the bot's
+    // sanitizeProjectName, so a direct caller (or a huge DEFAULT_PROJECT)
+    // can't push an unbounded name into every heartbeat either.
     this.project = String(opts.project || process.env.DEFAULT_PROJECT || 'myproject')
-      .trim().toLowerCase().replace(/[^a-z0-9\-_ ]/g, '') || 'myproject';
+      .trim().toLowerCase().replace(/[^a-z0-9\-_ ]/g, '')
+      .replace(/ {2,}/g, ' ').slice(0, 50).trim() || 'myproject';
     this.durationMin = opts.durationMin;
     this.mode = opts.mode; // 'realtime' | 'instant'
     // Unknown speed names fall back to normal — the wizard only offers known
