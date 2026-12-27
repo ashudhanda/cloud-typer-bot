@@ -541,8 +541,10 @@ function startBot() {
           // Same for absurd values: the wizard caps custom durations at
           // 840 min (14h max), and parseInt('120abc') is 120, so require
           // clean digits inside the cap — a button above it can only be
-          // crafted, never one the wizard itself sent.
-          if (!/^\d+$/.test(raw) || !Number.isFinite(mins) || mins <= 0 || mins > 840) {
+          // crafted, never one the wizard itself sent. The 15-min floor
+          // matches the custom-duration entry below: without it a crafted
+          // dur:1 button launched a run the wizard would never offer.
+          if (!/^\d+$/.test(raw) || !Number.isFinite(mins) || mins < 15 || mins > 840) {
             await bot.sendMessage(chatId, 'that duration button looks stale — /start to pick a duration again.');
           } else {
             p.durationMin = mins;
