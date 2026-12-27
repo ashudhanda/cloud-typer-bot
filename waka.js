@@ -5,7 +5,22 @@
 // heartbeat (leading space in the fetch url, %20 around the user segment,
 // a key the api never matches). The base url is then normalized (trailing
 // slashes stripped) so the url joins below never produce "//users".
-const API_URL = (process.env.WAKA_API_URL || 'https://hackatime.hackclub.com/api/hackatime/v1').trim().replace(/\/+$/, '');
+const DEFAULT_API_URL = 'https://hackatime.hackclub.com/api/hackatime/v1';
+const API_URL = (() => {
+  const raw = (process.env.WAKA_API_URL || '').trim().replace(/\/+$/, '');
+  if (!raw) return DEFAULT_API_URL;
+  // A scheme-less or mistyped value ("hackatime.hackclub.com/api/...",
+  // "htps://...") used to sail through here and make every fetch throw,
+  // so heartbeats failed for the whole run with only a growing failed
+  // count to show for it. Validate once at boot: anything that is not an
+  // http(s) URL falls back to the default, loudly, in the logs.
+  try {
+    const u = new URL(raw);
+    if (u.protocol === 'https:' || u.protocol === 'http:') return raw;
+  } catch {}
+  console.error(`WAKA_API_URL is not a valid http(s) URL (${raw}) — falling back to ${DEFAULT_API_URL}`);
+  return DEFAULT_API_URL;
+})();
 const API_KEY = (process.env.WAKA_API_KEY || '').trim();
 // user segment in the heartbeat url — 'current' works on wakatime; hackatime
 // may 404 on it, in which case set WAKA_USER to your hackatime username/id.
