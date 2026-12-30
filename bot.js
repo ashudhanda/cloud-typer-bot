@@ -123,7 +123,10 @@ function queueSummary() {
   const shown = [];
   let used = 0;
   for (const f of queue) {
-    const name = f.fileName.length > 150 ? f.fileName.slice(0, 147) + '…' : f.fileName;
+    // Slice by code point, not UTF-16 unit (same rule as typer.js): a
+    // plain slice can split an emoji's surrogate pair and leave a lone
+    // half that renders as � in the recap.
+    const name = f.fileName.length > 150 ? [...f.fileName].slice(0, 147).join('') + '…' : f.fileName;
     const piece = (shown.length ? ', ' : '') + name;
     if (used + piece.length > BUDGET && shown.length) break;
     shown.push(name);
