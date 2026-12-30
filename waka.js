@@ -136,13 +136,19 @@ async function sendBulk(hbs, onProgress) {
   // the one path in this module that could reject instead of returning a
   // tally. Treat it as an empty sync: nothing sent, nothing failed.
   if (!Array.isArray(hbs)) return { sent: 0, failed: 0 };
+  // Drop non-object entries before chunking, counting them as failed: one
+  // null in a chunk JSON-encodes into the bulk body and can get the whole
+  // 25-beat post rejected, failing 24 good beats with it. Progress below
+  // then tracks the beats actually attempted.
+  const valid = hbs.filter((hb) => hb && typeof hb === 'object');
+  const invalid = hbs.length - valid.length;
   if (!API_KEY) {
     warnMissingKey();
-    return { sent: 0, failed: hbs.length };
+    return { sent: 0, failed: hbs.length }; // valid + invalid alike
   }
-  const results = { sent: 0, failed: 0 };
-  for (let i = 0; i < hbs.length; i += 25) {
-    const chunk = hbs.slice(i, i + 25);
+  const results = { sent: 0, failed: invalid };
+  for (let i = 0; i < valid.length; i += 25) {
+    const chunk = valid.slice(i, i + 25);
     try {
       const res = await fetch(`${API_URL}/users/${USER_SEGMENT}/heartbeats.bulk?api_key=${encodeURIComponent(API_KEY)}`, {
         method: 'POST',
@@ -166,12 +172,12 @@ async function sendBulk(hbs, onProgress) {
     // the beats are already sent by then, and the rejection would make
     // startInstant report a delivered backfill as a failed run.
     if (onProgress) {
-      try { onProgress(Math.min(i + 25, hbs.length), hbs.length); } catch {}
+      try { onProgress(Math.min(i + 25, valid.length), valid.length); } catch {}
     }
     // 1.2s pause between chunks — instant mode can fire dozens of posts in a
     // burst, so this keeps the bulk sync inside the api's rate limits. no
     // pause after the final chunk: the sync is over, nothing else is waiting.
-    if (i + 25 < hbs.length) await new Promise((r) => setTimeout(r, 1200));
+    if (i + 25 < valid.length) await new Promise((r) => setTimeout(r, 1200));
   }
   return results;
 }
