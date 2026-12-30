@@ -100,7 +100,7 @@ file naming matters: the dashboard language comes from the extension, so `style.
 ## rules
 
 - realistic hours. 24h/day looks non-human on any system
-- custom durations are capped at 840 min (14h max) in the /start wizard — a stale or hand-crafted duration button above 840 min is rejected the same way
+- custom durations are capped at 840 min (14h max) — in the /start wizard and in `TyperRun` itself, so a stale or hand-crafted duration button (or a direct caller) above 840 min is rejected the same way
 - realtime by default, instant sparingly
 - one run at a time — `/start` won't launch a new run while one is active; check `/status` or end it with `/stop`
 - until `OWNER_ID` is set the bot is unlocked — anyone who finds it can use it. don't share the bot username until after setup step 7
