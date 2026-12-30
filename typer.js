@@ -181,6 +181,11 @@ class TyperRun {
     // NaN, which JSON-encodes as null in a heartbeat). Clamp to the file
     // start here too, so the 1-based contract holds for every caller.
     if (!Number.isFinite(idx) || idx < 0) idx = 0;
+    // Floor and cap at the file end too: a fractional idx reported a
+    // fractional cursor column, and an idx past the content reported a
+    // column beyond the last line's end — both ship straight into a
+    // heartbeat payload when lineInfo is called directly.
+    idx = Math.min(Math.floor(idx), f.content ? f.content.length : idx);
     const arr = f.lineStarts;
     let lo = 0;
     let hi = arr.length - 1;
