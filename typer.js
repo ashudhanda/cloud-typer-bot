@@ -503,9 +503,15 @@ class TyperRun {
       completedChars =
         this.files.slice(0, this.fileIndex).reduce((s, f) => s + f.content.length, 0) + this.index;
     }
+    // Bound the snapshot: status() is callable before start() validates
+    // the run, so a NaN duration reported eta "NaN", and a fileIndex/index
+    // past the end (the finish gap) could push percent over 100.
+    completedChars = Math.min(Math.max(0, completedChars), this.totalCharsAll);
     const pct = this.totalCharsAll ? (completedChars / this.totalCharsAll) * 100 : 100;
     const elapsedMin = (Date.now() - this.startedAt) / 60000;
-    const etaMin = this.mode === 'instant' || this.done ? 0 : Math.max(0, this.durationMin - elapsedMin);
+    const etaMin = this.mode === 'instant' || this.done || !Number.isFinite(this.durationMin)
+      ? 0
+      : Math.max(0, this.durationMin - elapsedMin);
     const cur = this.files[Math.min(this.fileIndex, this.files.length - 1)];
     return {
       stopped: this.stopped,
