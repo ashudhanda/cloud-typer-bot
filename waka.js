@@ -191,7 +191,11 @@ async function sendBulk(hbs, onProgress) {
  * @returns {object} wakatime heartbeat payload (entity, type, category,
  *          time, project, lineno, cursorpos, lines, is_write)
  */
-function makeHeartbeat({ entity, project, time, lineno, cursorpos, lines, isWrite }) {
+function makeHeartbeat(input) {
+  const { entity, project, time, lineno, cursorpos, lines, isWrite } = input || {};
+  // A missing/null argument used to throw on the destructuring itself —
+  // the one input this boundary sanitizer could not sanitize. Defaulting
+  // it lets the fallbacks below produce a usable payload instead.
   // Numeric fields are sanitized at this boundary: heartbeatFor always
   // passes clean values, but makeHeartbeat is exported — a direct caller
   // handing it NaN or negative positions would otherwise ship a payload
