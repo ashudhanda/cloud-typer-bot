@@ -436,6 +436,13 @@ class TyperRun {
     if (!Number.isFinite(this.durationMin) || this.durationMin <= 0) {
       throw new Error('invalid durationMin');
     }
+    // Same 840-minute (14h) ceiling the wizard enforces: a direct caller
+    // past it would backfill tens of thousands of instant beats (or type
+    // for days in realtime) — the cap is a product rule, not just a
+    // wizard nicety, so it belongs here where every run starts.
+    if (this.durationMin > 840) {
+      throw new Error('durationMin exceeds the 840 minute maximum');
+    }
     if (this.mode === 'instant') return this.startInstant();
     // An unknown mode used to fall through to realtime silently — a
     // mistyped or stale wizard button would then run for hours under the
