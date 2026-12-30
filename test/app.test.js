@@ -621,3 +621,44 @@ test('server: SIGTERM shuts the health server down once with exit code 0', async
     child.kill('SIGKILL');
   }
 });
+
+test('makeHeartbeat tolerates a missing or null payload', () => {
+  assert.equal(makeHeartbeat().entity, 'untitled.txt');
+  assert.equal(makeHeartbeat(null).project, 'myproject');
+});
+
+test('sendBulk counts invalid entries as failed without poisoning the chunk', async () => {
+  const bodies = [];
+  const prevFetch = global.fetch;
+  global.fetch = async (_url, opts) => {
+    bodies.push(JSON.parse(opts.body));
+    return { ok: true, status: 200, text: async () => '' };
+  };
+  try {
+    const res = await sendBulk([null, { time: 1 }, 'nope', { time: 2 }]);
+    assert.deepEqual(res, { sent: 2, failed: 2 });
+    assert.deepEqual(bodies, [[{ time: 1 }, { time: 2 }]], 'only valid beats are posted');
+  } finally {
+    global.fetch = prevFetch;
+  }
+});
+
+test('lineInfo floors and caps the cursor inside the file', () => {
+  const r = makeRun([{ content: 'ab\ncd', fileName: 'a.js' }]);
+  assert.deepEqual(r.lineInfo(r.files[0], 3.7), { lineno: 2, cursorpos: 1 });
+  assert.deepEqual(r.lineInfo(r.files[0], 999), { lineno: 2, cursorpos: 3 });
+});
+
+test('status stays in range before start() validates the run', () => {
+  const r = makeRun([{ content: 'abc', fileName: 'a.js' }], { durationMin: NaN });
+  r.index = 99;
+  const s = r.status();
+  assert.equal(s.percent, '100.0');
+  assert.equal(s.charsDone, 3);
+  assert.equal(s.etaMin, '0');
+});
+
+test('start rejects durations past the 840 minute maximum', () => {
+  const r = makeRun([{ content: 'x', fileName: 'a.js' }], { durationMin: 841, mode: 'instant' });
+  assert.throws(() => r.start(), /840/);
+});
