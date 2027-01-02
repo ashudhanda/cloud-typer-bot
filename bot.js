@@ -536,6 +536,17 @@ function startBot() {
     safeSend(chatId, 'that came through as a photo, so I can\'t read the code in it — send it as a file (attach → file/document) or paste the code as text (200+ chars).');
   });
 
+  // Same hint for the other non-code media types: a sticker, video or
+  // voice note sent by mistake used to get the same silence as a photo
+  // did, which reads as a dead bot. One shared reply, like the photo one.
+  for (const kind of ['sticker', 'video', 'video_note', 'animation', 'voice', 'audio']) {
+    bot.on(kind, (msg) => {
+      const chatId = msg.chat.id;
+      if (!isOwner(chatId)) return;
+      safeSend(chatId, 'I can only read code sent as a file (attach → file/document) or pasted as text (200+ chars) — that one I can\'t use.');
+    });
+  }
+
   // inline button flow
   bot.on('callback_query', async (q) => {
     // Inline-message callbacks carry no q.message — without this guard the
