@@ -662,3 +662,37 @@ test('start rejects durations past the 840 minute maximum', () => {
   const r = makeRun([{ content: 'x', fileName: 'a.js' }], { durationMin: 841, mode: 'instant' });
   assert.throws(() => r.start(), /840/);
 });
+
+test('makeHeartbeat falls back to now for a non-positive timestamp', () => {
+  for (const time of [0, -1700000000]) {
+    const hb = makeHeartbeat({ entity: 'a.js', project: 'p', time, lineno: 1, cursorpos: 1, lines: 1, isWrite: false });
+    assert.ok(hb.time > 0, 'time ' + time + ' replaced with now');
+  }
+});
+
+test('constructor treats backslashes as path separators in fileName', () => {
+  const r = makeRun([{ content: 'abc', fileName: 'dir\\evil.js' }]);
+  assert.equal(r.files[0].fileName, 'evil.js');
+  assert.ok(!r.entityFor(r.files[0]).includes('dir'), 'no fake subfolder in the entity path');
+});
+
+test('upload: an over-long emoji filename is capped without splitting pairs', async () => {
+  const C = 445;
+  const last = () => fake.sent[fake.sent.length - 1].text;
+  await fake.emitMessage({ chat: { id: C }, text: '/clearqueue' });
+  await fake.emit('document', { chat: { id: C }, document: { file_id: 'f', file_size: 300, file_name: '😀'.repeat(60) + '.js' } });
+  const added = last().split('\n')[0];
+  assert.ok(added.startsWith('added '), 'queued: ' + added);
+  assert.ok(added.isWellFormed(), 'no lone surrogate halves: ' + added);
+  assert.ok(added.endsWith('.js (300 chars)'), 'extension kept: ' + added);
+  await fake.emitMessage({ chat: { id: C }, text: '/clearqueue' });
+});
+
+test('sticker and voice uploads get the send-as-file hint instead of silence', async () => {
+  const C = 446;
+  const before = fake.sent.length;
+  await fake.emit('sticker', { chat: { id: C } });
+  await fake.emit('voice', { chat: { id: C } });
+  const hints = fake.sent.slice(before).filter((s) => /file\/document/.test(s.text));
+  assert.equal(hints.length, 2, 'both media types answered');
+});
