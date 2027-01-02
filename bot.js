@@ -151,6 +151,10 @@ function startBot() {
   }
   bot = new TelegramBot(TOKEN, { polling: true });
   bot.on('polling_error', (e) => console.error('polling error:', e.message));
+  // TelegramBot is an EventEmitter: an 'error' event with no listener
+  // throws and takes the health server down with the bot. Log it like a
+  // polling error instead — same last-resort posture as server.js.
+  bot.on('error', (e) => console.error('bot error:', e && e.message ? e.message : e));
 
   // Fire-and-forget send for the sync command handlers below (/id, /help,
   // /start, /queue, /clearqueue, /name, /status): those handlers can't await,
