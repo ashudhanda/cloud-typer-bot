@@ -407,28 +407,30 @@ function startBot() {
       }
       // Telegram file links can stall — abort after 30s instead of hanging
       // the handler (and the queue) on a dead download. The outer catch
-      // already reports the failure to the chat.
+      // already reports the failure to the chat. The timer covers the body
+      // read too, not just the fetch: fetch resolves once the headers land,
+      // so clearing it there left a stalled res.text() hanging forever.
       const dlCtrl = new AbortController();
       const dlTimer = setTimeout(() => dlCtrl.abort(), 30000);
-      let res;
+      let text;
       try {
-        res = await fetch(link, { signal: dlCtrl.signal });
+        const res = await fetch(link, { signal: dlCtrl.signal });
+        // fetch() only throws on network failure, not on HTTP errors — without
+        // this check a 404/expired link body would be queued as "code".
+        if (!res.ok) throw new Error(`file download failed: ${res.status}`);
+        // Refuse a body the server already says is over the cap instead of
+        // buffering it first — a multi-megabyte download would otherwise sit
+        // in memory (as text) before the byte check below ever runs. A missing
+        // header just falls through to that check.
+        const declaredBytes = Number(res.headers?.get?.('content-length'));
+        if (Number.isFinite(declaredBytes) && declaredBytes > MAX_UPLOAD_BYTES) {
+          safeSend(chatId, 'file too big (1MB max) — code files should be tiny.');
+          return;
+        }
+        text = await res.text();
       } finally {
         clearTimeout(dlTimer);
       }
-      // fetch() only throws on network failure, not on HTTP errors — without
-      // this check a 404/expired link body would be queued as "code".
-      if (!res.ok) throw new Error(`file download failed: ${res.status}`);
-      // Refuse a body the server already says is over the cap instead of
-      // buffering it first — a multi-megabyte download would otherwise sit
-      // in memory (as text) before the byte check below ever runs. A missing
-      // header just falls through to that check.
-      const declaredBytes = Number(res.headers?.get?.('content-length'));
-      if (Number.isFinite(declaredBytes) && declaredBytes > MAX_UPLOAD_BYTES) {
-        safeSend(chatId, 'file too big (1MB max) — code files should be tiny.');
-        return;
-      }
-      const text = await res.text();
       // the file_size check above trusts Telegram's declared size — enforce
       // the same 1MB cap on the bytes actually received, so a file whose
       // declared size is missing or wrong can't queue megabytes of text.
