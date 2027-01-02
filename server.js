@@ -25,7 +25,9 @@ const PORT = Number.isInteger(PORT_RAW) && PORT_RAW >= 1 && PORT_RAW <= 65535 ? 
 
 // '/' only proves the service is up — uptimerobot and render's health checks live on /health.
 app.get('/', (_req, res) => res.send('cloud-typer-bot alive'));
-app.get('/health', (_req, res) => res.json({ ok: true, ts: Date.now() }));
+// no-store: a cached /health answer would tell UptimeRobot the service is
+// up even after it died — the probe must always reach the live process.
+app.get('/health', (_req, res) => res.set('Cache-Control', 'no-store').json({ ok: true, ts: Date.now() }));
 // Unknown routes answer JSON like /health does — express's default 404 is
 // an HTML "Cannot GET" page, which reads as a broken deploy to anything
 // probing the service (and says nothing machine-readable).
