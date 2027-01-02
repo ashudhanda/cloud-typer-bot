@@ -65,7 +65,10 @@ class TyperRun {
       // like '../../../evil.js' would otherwise stay raw on the file record
       // and leak into /status, delivery captions and the sendDocument
       // filename (the outPath already stripped it, the rest did not).
-      let fileName = path.basename(f.fileName || 'code.txt').trim() || 'code.txt';
+      // Backslashes count as separators too: path.basename on linux leaves
+      // 'dir\evil.js' untouched, and the name then reads as a subfolder in
+      // the windows-style dashboard entity path.
+      let fileName = path.basename(String(f.fileName || 'code.txt').split('\\').pop()).trim() || 'code.txt';
       // Dots-only names ('..', '...') survive basename but are not usable
       // filenames — they leak into /status, delivery captions and the
       // dashboard entity, and Telegram rejects them as attachment names
