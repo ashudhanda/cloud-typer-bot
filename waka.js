@@ -206,8 +206,9 @@ function makeHeartbeat(input) {
   // passes clean values, but makeHeartbeat is exported — a direct caller
   // handing it NaN or negative positions would otherwise ship a payload
   // the api rejects (NaN JSON-encodes as null). Positions floor to
-  // 1-based ints (0, NaN and negatives all become 1); a non-finite time
-  // falls back to now.
+  // 1-based ints (0, NaN and negatives all become 1); a non-finite or
+  // non-positive time falls back to now (a finite-but-negative timestamp
+  // is just as unusable to the api as NaN, it just fails quieter).
   const posInt = (v) => Math.max(1, Math.floor(v) || 1);
   // Same boundary rule for the string fields: a missing/non-string entity
   // or project shipped as undefined/null and the api rejected the whole
@@ -218,7 +219,7 @@ function makeHeartbeat(input) {
     entity: cleanEntity,
     type: 'file',
     category: 'coding', // plain coding = human coding on the dashboard, never ai
-    time: Number.isFinite(time) ? time : Date.now() / 1000,
+    time: Number.isFinite(time) && time > 0 ? time : Date.now() / 1000,
     project: cleanProject,
     lineno: posInt(lineno),
     cursorpos: posInt(cursorpos),
