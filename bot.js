@@ -466,7 +466,10 @@ function startBot() {
       if (safeName.length > 100) {
         const ext = path.extname(safeName);
         const keep = ext.length <= 10 ? ext : '';
-        safeName = safeName.slice(0, 100 - keep.length) + keep;
+        // Slice by code point, not UTF-16 unit (same rule as typer.js's
+        // constructor): a plain slice can split an emoji's surrogate pair
+        // and queue a name with a lone half that renders as �.
+        safeName = [...safeName].slice(0, 100 - keep.length).join('') + keep;
       }
       // The cap above counts UTF-16 units, not bytes: 100 three-byte
       // characters are ~300 bytes, so the timestamped outPath still blew
